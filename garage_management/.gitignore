@@ -1,0 +1,14 @@
+.venv/
+.env
+__pycache__/
+*.py[cod]
+*.pyo
+db.sqlite3
+.coverage
+coverage.xml
+htmlcov/
+staticfiles/
+backups/
+*.log
+.DS_Store
+Thumbs.db

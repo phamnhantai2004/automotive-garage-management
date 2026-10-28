@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Dashboard – Quản lý{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Tổng quan gara 📊</h1>
+        <p class="text-muted mb-0">Quản lý toàn bộ hoạt động gara và doanh thu</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'reports:dashboard' %}" class="btn btn-outline-primary">
+            <i class="bi bi-graph-up-arrow me-2"></i>Báo cáo & Doanh thu
+        </a>
+        <a href="{% url 'workshop:receive_vehicle' %}" class="btn btn-primary">
+            <i class="bi bi-plus-circle me-2"></i>Tiếp nhận xe
+        </a>
+    </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-4 mb-4">
+    <div class="col-md-3">
+        <div class="stat-card stat-warning shadow-sm">
+            <i class="bi bi-clock-history stat-icon"></i>
+            <div class="stat-value">{{ pending_appointments }}</div>
+            <div class="stat-label">Lịch hẹn chờ xác nhận</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card stat-success shadow-sm">
+            <i class="bi bi-calendar-check stat-icon"></i>
+            <div class="stat-value">{{ todays_confirmed }}</div>
+            <div class="stat-label">Lịch xác nhận hôm nay</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card stat-primary shadow-sm">
+            <i class="bi bi-file-earmark-text stat-icon"></i>
+            <div class="stat-value">{{ active_orders }}</div>
+            <div class="stat-label">Phiếu đang xử lý</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card stat-info shadow-sm">
+            <i class="bi bi-cash-stack stat-icon"></i>
+            <div class="stat-value fs-4">{{ month_revenue|floatformat:0 }} ₫</div>
+            <div class="stat-label">Doanh thu tháng này</div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Links -->
+<div class="row g-4 mb-4">
+    <div class="col-md-6 col-lg-3">
+        <a href="{% url 'appointments:appointment_manage' %}" class="card text-decoration-none h-100 shadow-sm border-0" style="cursor:pointer;">
+            <div class="card-body text-center p-4">
+                <i class="bi bi-calendar2-week fs-1 text-primary mb-3 d-block"></i>
+                <h6 class="fw-bold">Lịch hẹn</h6>
+                <p class="text-muted small mb-0">Xem & xác nhận lịch</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <a href="{% url 'workshop:order_list' %}" class="card text-decoration-none h-100 shadow-sm border-0">
+            <div class="card-body text-center p-4">
+                <i class="bi bi-file-earmark-text fs-1 text-info mb-3 d-block"></i>
+                <h6 class="fw-bold">Phiếu sửa chữa</h6>
+                <p class="text-muted small mb-0">Quản lý phiếu</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <a href="{% url 'reports:dashboard' %}" class="card text-decoration-none h-100 shadow-sm border-0">
+            <div class="card-body text-center p-4">
+                <i class="bi bi-graph-up fs-1 text-success mb-3 d-block"></i>
+                <h6 class="fw-bold">Báo cáo & Doanh thu</h6>
+                <p class="text-muted small mb-0">Biểu đồ & thống kê</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <a href="{% url 'catalog:catalog_list' %}" class="card text-decoration-none h-100 shadow-sm border-0">
+            <div class="card-body text-center p-4">
+                <i class="bi bi-grid fs-1 text-warning mb-3 d-block"></i>
+                <h6 class="fw-bold">Danh mục</h6>
+                <p class="text-muted small mb-0">Dịch vụ & Phụ tùng</p>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Bảng 5 phiếu sửa chữa gần đây -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-clock-history me-2"></i>Phiếu sửa chữa gần đây</span>
+        <a href="{% url 'workshop:order_list' %}" class="btn btn-sm btn-outline-primary">Xem tất cả</a>
+    </div>
+    <div class="card-body p-0">
+        {% if recent_orders %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>Mã phiếu</th>
+                        <th>Ngày nhận</th>
+                        <th>Biển số xe</th>
+                        <th>Khách hàng</th>
+                        <th>Yêu cầu</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in recent_orders %}
+                    <tr>
+                        <td><span class="badge bg-dark">{{ order.code }}</span></td>
+                        <td>{{ order.received_at|date:"d/m/Y H:i" }}</td>
+                        <td><span class="fw-bold">{{ order.vehicle.plate_normalized }}</span></td>
+                        <td>{{ order.customer.full_name }}</td>
+                        <td>{{ order.request|truncatechars:35 }}</td>
+                        <td><span class="status-chip status-{{ order.status|lower }}">{{ order.get_status_display }}</span></td>
+                        <td class="text-end">
+                            <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> Xem
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center text-muted p-4">
+            Chưa có phiếu sửa chữa nào.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
