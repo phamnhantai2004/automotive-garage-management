@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Xe của tôi{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-car-front text-primary me-2"></i>Xe của tôi</h1>
+    {% if user.role == 'customer' %}
+    <a href="{% url 'customers:vehicle_create' %}" class="btn btn-primary">
+        <i class="bi bi-plus-circle me-2"></i>Thêm xe
+    </a>
+    {% endif %}
+</div>
+
+<div class="row g-3">
+    {% if page.object_list %}
+    {% for v in page.object_list %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="bg-primary bg-opacity-10 rounded-3 p-3">
+                        <i class="bi bi-car-front fs-2 text-primary"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-0">{{ v.plate_normalized }}</h5>
+                        <small class="text-muted">{{ v.brand }} {{ v.model }}</small>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between text-muted small mb-3">
+                    <span><i class="bi bi-calendar3 me-1"></i>{{ v.manufacture_year }}</span>
+                    {% if not v.is_active %}
+                    <span class="badge bg-secondary">Không hoạt động</span>
+                    {% else %}
+                    <span class="badge bg-success-subtle text-success">Đang sử dụng</span>
+                    {% endif %}
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'customers:vehicle_detail' v.pk %}" class="btn btn-sm btn-outline-primary flex-grow-1">
+                        <i class="bi bi-eye me-1"></i>Chi tiết
+                    </a>
+                    <a href="{% url 'customers:vehicle_update' v.pk %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-pencil"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="col-12">
+        <div class="empty-state card p-5">
+            <i class="bi bi-car-front-fill empty-icon"></i>
+            <h5>Chưa có xe nào</h5>
+            <p class="text-muted">Thêm xe để đặt lịch sửa chữa và bảo dưỡng.</p>
+            {% if user.role == 'customer' %}
+            <a href="{% url 'customers:vehicle_create' %}" class="btn btn-primary px-4">
+                <i class="bi bi-plus-circle me-2"></i>Thêm xe
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
