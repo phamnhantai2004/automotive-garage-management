@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết khoản thu – Báo cáo{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+    <a href="{% url 'reports:dashboard' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> Quay lại Dashboard
+    </a>
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-cash-coin text-success me-2"></i>Chi tiết các khoản thu thực nhận</h1>
+</div>
+
+<!-- Bộ lọc ngày -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.from_date.label }}</label>
+                {{ form.from_date }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.to_date.label }}</label>
+                {{ form.to_date }}
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary btn-sm px-3">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tổng hợp nhanh -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm bg-success-subtle text-success p-3">
+            <span class="small text-uppercase fw-semibold">Tổng thực thu</span>
+            <span class="fs-4 fw-bold">{{ revenue.total_revenue|floatformat:0 }} ₫</span>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm bg-light p-3">
+            <span class="small text-muted text-uppercase fw-semibold">Tiền mặt</span>
+            <span class="fs-4 fw-bold text-dark">{{ revenue.cash_revenue|floatformat:0 }} ₫</span>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm bg-light p-3">
+            <span class="small text-muted text-uppercase fw-semibold">Chuyển khoản</span>
+            <span class="fs-4 fw-bold text-dark">{{ revenue.transfer_revenue|floatformat:0 }} ₫</span>
+        </div>
+    </div>
+</div>
+
+<!-- Bảng chi tiết -->
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách giao dịch thu tiền</span>
+        <span class="badge bg-secondary">{{ page.paginator.count }} giao dịch</span>
+    </div>
+    <div class="card-body p-0">
+        {% if page %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Thời gian thu</th>
+                        <th>Phiếu sửa chữa</th>
+                        <th>Biển số xe</th>
+                        <th>Khách hàng</th>
+                        <th>Phương thức</th>
+                        <th>Người thu</th>
+                        <th class="text-end">Số tiền</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in page %}
+                    <tr>
+                        <td><span class="badge bg-secondary">#{{ p.pk }}</span></td>
+                        <td>{{ p.paid_at|date:"d/m/Y H:i" }}</td>
+                        <td>
+                            <a href="{% url 'workshop:order_detail' p.order_id %}" class="fw-semibold text-decoration-none">
+                                {{ p.order.code }}
+                            </a>
+                        </td>
+                        <td><span class="fw-bold">{{ p.order.vehicle.plate_normalized }}</span></td>
+                        <td>{{ p.order.customer.full_name }}</td>
+                        <td>
+                            <span class="badge {% if p.method == 'CASH' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                {{ p.get_method_display }}
+                            </span>
+                        </td>
+                        <td><small class="text-muted">{{ p.received_by.full_name }}</small></td>
+                        <td class="text-end fw-bold text-success fs-6">{{ p.amount|floatformat:0 }} ₫</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page.has_other_pages %}
+        <div class="card-footer bg-white border-0 py-3">
+            <nav>
+                <ul class="pagination pagination-sm justify-content-center mb-0">
+                    {% if page.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}&page={{ page.previous_page_number }}">Trước</a>
+                    </li>
+                    {% endif %}
+                    <li class="page-item disabled"><span class="page-link">Trang {{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+                    {% if page.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}&page={{ page.next_page_number }}">Tiếp</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="text-center text-muted p-5">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            Không có khoản thu nào trong kỳ đã chọn.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
