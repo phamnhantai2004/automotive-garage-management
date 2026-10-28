@@ -108,8 +108,8 @@
             </div>
         </div>
 
-        <!-- Thao tác nghiệp vụ (Dành cho Quản lý) -->
-        {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+        <!-- Thao tác nghiệp vụ -->
+        {% if (user.role == 'manager' or user.role == 'technician') and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
         <div class="card shadow-sm border-primary mb-3">
             <div class="card-header bg-primary text-white fw-semibold"><i class="bi bi-gear-fill me-2"></i>Tiến trình tiếp theo</div>
             <div class="card-body d-flex flex-column gap-2">
@@ -125,22 +125,24 @@
                 </a>
                 {% endif %}
 
-                {% if order.status == 'AWAITING_CHECK' %}
-                <a href="{% url 'workshop:order_completion_check' order.pk %}" class="btn btn-success btn-sm">
-                    <i class="bi bi-patch-check me-1"></i> Kiểm tra hoàn tất sửa chữa (US-18)
-                </a>
-                {% endif %}
+                {% if user.role == 'manager' %}
+                    {% if order.status == 'AWAITING_CHECK' %}
+                    <a href="{% url 'workshop:order_completion_check' order.pk %}" class="btn btn-success btn-sm">
+                        <i class="bi bi-patch-check me-1"></i> Kiểm tra hoàn tất sửa chữa (US-18)
+                    </a>
+                    {% endif %}
 
-                {% if order.status == 'READY' and remaining_balance > 0 %}
-                <a href="{% url 'payments:payment_create' order.pk %}" class="btn btn-primary btn-sm">
-                    <i class="bi bi-credit-card me-1"></i> Ghi nhận thanh toán (US-19)
-                </a>
-                {% endif %}
+                    {% if order.status == 'READY' and remaining_balance > 0 %}
+                    <a href="{% url 'payments:payment_create' order.pk %}" class="btn btn-primary btn-sm">
+                        <i class="bi bi-credit-card me-1"></i> Ghi nhận thanh toán (US-19)
+                    </a>
+                    {% endif %}
 
-                {% if order.status == 'READY' and remaining_balance <= 0 %}
-                <a href="{% url 'payments:handover' order.pk %}" class="btn btn-success btn-sm">
-                    <i class="bi bi-key-fill me-1"></i> Bàn giao xe cho khách (US-20)
-                </a>
+                    {% if order.status == 'READY' and remaining_balance <= 0 %}
+                    <a href="{% url 'payments:handover' order.pk %}" class="btn btn-success btn-sm">
+                        <i class="bi bi-key-fill me-1"></i> Bàn giao xe cho khách (US-20)
+                    </a>
+                    {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -240,7 +242,7 @@
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-light d-flex justify-content-between align-items-center">
                 <span class="fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Báo giá liên quan</span>
-                {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+                {% if (user.role == 'manager' or user.role == 'technician') and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
                 <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-plus-circle me-1"></i> Thêm báo giá
                 </a>

@@ -6,14 +6,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from accounts.permissions import require_manager
+from accounts.permissions import require_manager, require_staff
 from garage_management.api_utils import BusinessError
 from workshop.models import RepairOrder
 
 from .models import Quotation
 
 
-@require_manager
+@require_staff
 def quotation_list_view(request, order_id):
     order = get_object_or_404(RepairOrder, pk=order_id)
     quotations = order.quotations.prefetch_related("lines").order_by("-created_at")
@@ -23,7 +23,7 @@ def quotation_list_view(request, order_id):
     })
 
 
-@require_manager
+@require_staff
 def quotation_create_view(request, order_id):
     from .forms import QuotationForm
     from .services import create_quotation
@@ -46,14 +46,14 @@ def quotation_detail_view(request, pk):
     from catalog.models import CatalogItem
     quote = get_object_or_404(Quotation.objects.select_related("order__customer", "order__vehicle"), pk=pk)
 
-    # Kiểm tra quyền: manager hoặc đúng khách hàng
+    # Kiểm tra quyền: manager, technician hoặc đúng khách hàng
     if request.user.role == "customer":
         if not hasattr(request.user, "customer_profile") or quote.order.customer_id != request.user.customer_profile.id:
             messages.error(request, "Bạn không có quyền xem báo giá này.")
             return redirect("core:home")
 
     catalog_items = None
-    if quote.status == Quotation.STATUS_DRAFT and request.user.role == "manager":
+    if quote.status == Quotation.STATUS_DRAFT and request.user.role in ("manager", "technician"):
         catalog_items = CatalogItem.objects.filter(is_active=True).order_by("kind", "name")
 
     return render(request, "quotations/quotation_detail.html", {
@@ -62,7 +62,7 @@ def quotation_detail_view(request, pk):
     })
 
 
-@require_manager
+@require_staff
 def quotation_add_line_view(request, pk):
     """US-12: Thêm dòng vào báo giá nháp."""
     from .services import add_quotation_line
@@ -85,7 +85,7 @@ def quotation_add_line_view(request, pk):
     return redirect("quotations:quotation_detail", pk=pk)
 
 
-@require_manager
+@require_staff
 def quotation_remove_line_view(request, pk, line_id):
     """US-12: Xóa dòng khỏi báo giá nháp."""
     from .services import remove_quotation_line
@@ -99,7 +99,7 @@ def quotation_remove_line_view(request, pk, line_id):
     return redirect("quotations:quotation_detail", pk=pk)
 
 
-@require_manager
+@require_staff
 def quotation_send_view(request, pk):
     from .services import send_quotation
     if request.method == "POST":

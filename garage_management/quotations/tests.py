@@ -38,6 +38,13 @@ class QuotationTests(TestCase):
             password="Password123@",
             role=User.ROLE_CUSTOMER,
         )
+        self.technician = User.objects.create_user(
+            email="quote_tech@test.com",
+            full_name="Kỹ Thuật Viên Báo Giá",
+            phone="0902000003",
+            password="Password123@",
+            role=User.ROLE_TECHNICIAN,
+        )
         self.customer = CustomerProfile.objects.create(
             user=self.cust_user,
             full_name="Nguyễn Văn Báo Giá",
@@ -241,3 +248,25 @@ class QuotationTests(TestCase):
                 accepted_line_ids=[],
             )
         self.assertEqual(ctx.exception.code, "NO_LINE_SELECTED")
+
+    def test_technician_can_create_and_send_quotation(self):
+        """Kỹ thuật viên có quyền lập báo giá, thêm dòng và gửi báo giá cho khách hàng."""
+        quote = create_quotation(actor=self.technician, order=self.order, kind=Quotation.KIND_BASE)
+        self.assertEqual(quote.created_by, self.technician)
+        self.assertEqual(quote.status, Quotation.STATUS_DRAFT)
+
+        line = add_quotation_line(
+            actor=self.technician,
+            quotation_id=quote.pk,
+            catalog_item_id=self.labor_item.pk,
+            quantity=1,
+            unit_price=Decimal("150000"),
+        )
+        self.assertEqual(quote.lines.count(), 1)
+
+        # Kỹ thuật viên gửi báo giá cho khách
+        send_quotation(actor=self.technician, quotation_id=quote.pk)
+        quote.refresh_from_db()
+        self.assertEqual(quote.status, Quotation.STATUS_PENDING)
+        self.assertIsNotNone(quote.sent_at)
+

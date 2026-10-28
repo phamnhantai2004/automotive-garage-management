@@ -18,8 +18,8 @@ def create_quotation(*, actor, order, kind=Quotation.KIND_BASE):
     BASE: cho phiếu sau khi kiểm tra.
     SUPPLEMENT: cho phiếu đang sửa chữa (US-16).
     """
-    if actor.role != "manager":
-        raise BusinessError("Chỉ quản lý lập báo giá.", code="FORBIDDEN", status=403)
+    if actor.role not in ("manager", "technician"):
+        raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được lập báo giá.", code="FORBIDDEN", status=403)
 
     if kind == Quotation.KIND_BASE and order.status not in ("RECEIVED", "INSPECTING", "WAITING_APPROVAL"):
         raise BusinessError("Phiếu không ở trạng thái phù hợp để lập báo giá gốc.", code="INVALID_STATUS")
@@ -44,8 +44,8 @@ def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit
     from decimal import Decimal
     from catalog.models import CatalogItem
 
-    if actor.role != "manager":
-        raise BusinessError("Chỉ quản lý mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
+    if actor.role not in ("manager", "technician"):
+        raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
 
     try:
         quote = Quotation.objects.select_for_update().get(pk=quotation_id)
@@ -88,8 +88,8 @@ def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit
 @transaction.atomic
 def remove_quotation_line(*, actor, line_id):
     """US-12: Xóa dòng khỏi báo giá nháp."""
-    if actor.role != "manager":
-        raise BusinessError("Chỉ quản lý mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
+    if actor.role not in ("manager", "technician"):
+        raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
 
     try:
         line = QuotationLine.objects.select_related("quotation").get(pk=line_id)
@@ -109,8 +109,8 @@ def send_quotation(*, actor, quotation_id):
     US-12: Gửi báo giá cho khách.
     Bản đã gửi trở thành bất biến (status=PENDING).
     """
-    if actor.role != "manager":
-        raise BusinessError("Chỉ quản lý gửi báo giá.", code="FORBIDDEN", status=403)
+    if actor.role not in ("manager", "technician"):
+        raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được gửi báo giá.", code="FORBIDDEN", status=403)
 
     try:
         quote = Quotation.objects.select_for_update().get(pk=quotation_id)

@@ -32,6 +32,11 @@ def require_technician(view_func):
     return require_role("technician")(view_func)
 
 
+def require_staff(view_func):
+    """Decorator: cho phép cả manager và technician."""
+    return require_role("manager", "technician")(view_func)
+
+
 def require_customer(view_func):
     """Decorator: chỉ cho phép customer."""
     return require_role("customer")(view_func)
