@@ -1,0 +1,211 @@
+"""
+quotations/services.py – Business logic cho báo giá (US-12, 13).
+"""
+
+from django.db import transaction
+from django.utils import timezone
+
+from audit.services import log_event
+from garage_management.api_utils import BusinessError
+
+from .models import Quotation, QuotationLine
+
+
+@transaction.atomic
+def create_quotation(*, actor, order, kind=Quotation.KIND_BASE):
+    """
+    US-12: Tạo báo giá nháp.
+    BASE: cho phiếu sau khi kiểm tra.
+    SUPPLEMENT: cho phiếu đang sửa chữa (US-16).
+    """
+    if actor.role != "manager":
+        raise BusinessError("Chỉ quản lý lập báo giá.", code="FORBIDDEN", status=403)
+
+    if kind == Quotation.KIND_BASE and order.status not in ("RECEIVED", "INSPECTING", "WAITING_APPROVAL"):
+        raise BusinessError("Phiếu không ở trạng thái phù hợp để lập báo giá gốc.", code="INVALID_STATUS")
+    elif kind == Quotation.KIND_SUPPLEMENT and order.status != "REPAIRING":
+        raise BusinessError("Báo giá phát sinh chỉ được lập khi phiếu đang sửa chữa.", code="INVALID_STATUS")
+
+    quote = Quotation.objects.create(
+        order=order,
+        kind=kind,
+        status=Quotation.STATUS_DRAFT,
+        created_by=actor,
+    )
+    return quote
+
+
+@transaction.atomic
+def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit_price=None):
+    """
+    US-12: Thêm một dòng vào báo giá nháp.
+    Lấy snapshot từ CatalogItem (mã, tên, loại, ĐVT, đơn giá).
+    """
+    from decimal import Decimal
+    from catalog.models import CatalogItem
+
+    if actor.role != "manager":
+        raise BusinessError("Chỉ quản lý mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
+
+    try:
+        quote = Quotation.objects.select_for_update().get(pk=quotation_id)
+    except Quotation.DoesNotExist:
+        raise BusinessError("Không tìm thấy báo giá.", code="NOT_FOUND", status=404)
+
+    if quote.status != Quotation.STATUS_DRAFT:
+        raise BusinessError("Chỉ có thể thêm dòng khi báo giá ở trạng thái Nháp.", code="INVALID_STATUS")
+
+    try:
+        item = CatalogItem.objects.get(pk=catalog_item_id)
+    except CatalogItem.DoesNotExist:
+        raise BusinessError("Hạng mục danh mục không tồn tại.", code="NOT_FOUND", status=404)
+
+    qty = int(quantity)
+    if qty <= 0:
+        raise BusinessError("Số lượng phải là số nguyên dương.", code="INVALID_QUANTITY")
+
+    if unit_price is None or unit_price == "":
+        price = item.reference_price
+    else:
+        price = Decimal(str(unit_price))
+
+    if price < 0:
+        raise BusinessError("Đơn giá không được âm.", code="INVALID_PRICE")
+
+    line = QuotationLine.objects.create(
+        quotation=quote,
+        catalog_item=item,
+        code_snapshot=item.code,
+        name_snapshot=item.name,
+        kind_snapshot=item.kind,
+        unit_snapshot=item.unit,
+        quantity=qty,
+        unit_price=price,
+    )
+    return line
+
+
+@transaction.atomic
+def remove_quotation_line(*, actor, line_id):
+    """US-12: Xóa dòng khỏi báo giá nháp."""
+    if actor.role != "manager":
+        raise BusinessError("Chỉ quản lý mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
+
+    try:
+        line = QuotationLine.objects.select_related("quotation").get(pk=line_id)
+    except QuotationLine.DoesNotExist:
+        raise BusinessError("Không tìm thấy dòng báo giá.", code="NOT_FOUND", status=404)
+
+    if line.quotation.status != Quotation.STATUS_DRAFT:
+        raise BusinessError("Chỉ có thể xóa dòng khi báo giá ở trạng thái Nháp.", code="INVALID_STATUS")
+
+    line.delete()
+    return True
+
+
+@transaction.atomic
+def send_quotation(*, actor, quotation_id):
+    """
+    US-12: Gửi báo giá cho khách.
+    Bản đã gửi trở thành bất biến (status=PENDING).
+    """
+    if actor.role != "manager":
+        raise BusinessError("Chỉ quản lý gửi báo giá.", code="FORBIDDEN", status=403)
+
+    try:
+        quote = Quotation.objects.select_for_update().get(pk=quotation_id)
+    except Quotation.DoesNotExist:
+        raise BusinessError("Không tìm thấy báo giá.", code="NOT_FOUND", status=404)
+
+    if quote.status != Quotation.STATUS_DRAFT:
+        raise BusinessError("Chỉ gửi báo giá ở trạng thái Nháp.", code="INVALID_STATUS")
+
+    if not quote.lines.exists():
+        raise BusinessError("Báo giá phải có ít nhất một dòng.", code="EMPTY_QUOTATION")
+
+    quote.status = Quotation.STATUS_PENDING
+    quote.sent_at = timezone.now()
+    quote.save(update_fields=["status", "sent_at"])
+
+    # Chuyển order sang WAITING_APPROVAL nếu là BASE
+    order = quote.order
+    if quote.kind == Quotation.KIND_BASE:
+        order.status = "WAITING_APPROVAL"
+        order.save(update_fields=["status", "updated_at"])
+
+    log_event(
+        actor=actor,
+        action="QUOTATION_SENT",
+        order=order,
+        details={"quotation_id": quote.pk, "kind": quote.kind},
+    )
+
+    return quote
+
+
+@transaction.atomic
+def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL", confirmed_person=""):
+    """
+    US-13: Khách duyệt/từ chối; manager ghi nhận xác nhận trực tiếp (channel=DIRECT).
+    Khi ACCEPTED: tạo task theo từng dòng duy nhất.
+    """
+    from workshop.models import WorkTask
+
+    if decision not in ("ACCEPTED", "REJECTED"):
+        raise BusinessError("Quyết định không hợp lệ.", code="INVALID_INPUT")
+
+    try:
+        quote = Quotation.objects.select_for_update().get(pk=quotation_id)
+    except Quotation.DoesNotExist:
+        raise BusinessError("Không tìm thấy báo giá.", code="NOT_FOUND", status=404)
+
+    if quote.status != Quotation.STATUS_PENDING:
+        raise BusinessError("Chỉ quyết định báo giá đang Chờ duyệt.", code="INVALID_STATUS")
+
+    # Kiểm tra quyền
+    if actor.role == "customer":
+        channel = "PORTAL"
+        if not hasattr(actor, "customer_profile") or quote.order.customer_id != actor.customer_profile.id:
+            raise BusinessError("Bạn không có quyền quyết định báo giá này.", code="FORBIDDEN", status=403)
+    elif actor.role == "manager":
+        # Quản lý xác nhận trực tiếp
+        if channel == "DIRECT" and not confirmed_person:
+            confirmed_person = "Khách hàng xác nhận trực tiếp/qua điện thoại"
+    else:
+        raise BusinessError("Bạn không có quyền quyết định báo giá.", code="FORBIDDEN", status=403)
+
+    now = timezone.now()
+    quote.status = decision
+    quote.decided_by = actor
+    quote.decided_at = now
+    quote.decision_note = note or ""
+    quote.decision_channel = channel
+    quote.confirmed_person = confirmed_person or ""
+    quote.save(update_fields=["status", "decided_by", "decided_at", "decision_note", "decision_channel", "confirmed_person"])
+
+    if decision == "ACCEPTED":
+        # Tạo task cho từng dòng duy nhất
+        for line in quote.lines.all():
+            if not hasattr(line, "work_task"):
+                WorkTask.objects.create(
+                    order=quote.order,
+                    kind=WorkTask.KIND_REPAIR,
+                    quote_line=line,
+                    description=f"[{line.kind_snapshot}] {line.name_snapshot} (x{line.quantity})",
+                    status=WorkTask.STATUS_TODO,
+                )
+        # Chuyển order sang REPAIRING
+        order = quote.order
+        if order.status != "REPAIRING":
+            order.status = "REPAIRING"
+            order.save(update_fields=["status", "updated_at"])
+
+    log_event(
+        actor=actor,
+        action=f"QUOTATION_{decision}",
+        order=quote.order,
+        details={"quotation_id": quote.pk, "channel": channel, "decision": decision},
+    )
+
+    return quote
+
