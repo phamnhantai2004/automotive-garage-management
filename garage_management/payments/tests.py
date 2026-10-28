@@ -1,0 +1,187 @@
+"""
+payments/tests.py – Unit tests cho Thanh toán và Bàn giao xe (US-19, US-20).
+"""
+
+from decimal import Decimal
+import uuid
+from django.test import TestCase
+
+from accounts.models import User
+from catalog.models import CatalogItem
+from customers.models import CustomerProfile, Vehicle
+from garage_management.api_utils import BusinessError
+from payments.models import Payment
+from payments.services import _calc_total_due, _calc_total_paid, handover_vehicle, record_payment
+from quotations.models import Quotation
+from quotations.services import add_quotation_line, create_quotation, decide_quotation, send_quotation
+from workshop.models import Handover, RepairOrder
+from workshop.services import receive_vehicle
+
+
+class PaymentTests(TestCase):
+    def setUp(self):
+        # Users
+        self.manager = User.objects.create_user(
+            email="pay_mgr@test.com",
+            full_name="Quản lý Thu ngân",
+            phone="0903000001",
+            password="Password123@",
+            role=User.ROLE_MANAGER,
+        )
+        self.cust_user = User.objects.create_user(
+            email="pay_cust@test.com",
+            full_name="Hoàng Thị Thanh Toán",
+            phone="0903000002",
+            password="Password123@",
+            role=User.ROLE_CUSTOMER,
+        )
+        self.customer = CustomerProfile.objects.create(
+            user=self.cust_user,
+            full_name="Hoàng Thị Thanh Toán",
+            phone="0903000002",
+        )
+        self.vehicle = Vehicle.objects.create(
+            customer=self.customer,
+            plate_normalized="30A-99988",
+            brand="Kia",
+            model="Seltos",
+            manufacture_year=2022,
+        )
+        self.catalog_item = CatalogItem.objects.create(
+            code="SRV-BRAKE",
+            name="Bảo dưỡng phanh 4 bánh",
+            kind=CatalogItem.KIND_SERVICE,
+            unit="Gói",
+            reference_price=Decimal("500000"),
+            is_active=True,
+        )
+
+        # Order & Accepted Quotation
+        self.order = receive_vehicle(
+            actor=self.manager,
+            vehicle_id=self.vehicle.pk,
+            received_odometer=10000,
+            initial_condition="Tốt",
+            request_text="Bảo dưỡng phanh",
+        )
+        quote = create_quotation(actor=self.manager, order=self.order, kind=Quotation.KIND_BASE)
+        add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.catalog_item.pk,
+            quantity=1,
+            unit_price=Decimal("500000"),
+        )
+        send_quotation(actor=self.manager, quotation_id=quote.pk)
+        decide_quotation(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            decision="ACCEPTED",
+            channel="DIRECT",
+            confirmed_person="Khách đồng ý",
+        )
+
+    def test_payment_not_allowed_before_ready(self):
+        """US-19: Chỉ thu tiền khi order ở trạng thái READY."""
+        # Order hiện đang REPAIRING sau khi duyệt báo giá
+        with self.assertRaises(BusinessError) as cm:
+            record_payment(
+                actor=self.manager,
+                order=self.order,
+                amount=Decimal("500000"),
+                method=Payment.METHOD_CASH,
+                request_key=uuid.uuid4().hex,
+            )
+        self.assertEqual(cm.exception.code, "INVALID_STATUS")
+
+    def test_payment_recording_and_idempotency(self):
+        """US-19: Thu tiền thành công và kiểm tra idempotency."""
+        self.order.status = RepairOrder.STATUS_READY
+        self.order.save(update_fields=["status"])
+
+        req_key = uuid.uuid4().hex
+        p1 = record_payment(
+            actor=self.manager,
+            order=self.order,
+            amount=Decimal("300000"),
+            method=Payment.METHOD_CASH,
+            request_key=req_key,
+        )
+        self.assertEqual(p1.amount, Decimal("300000"))
+        self.assertEqual(_calc_total_paid(self.order), Decimal("300000"))
+
+        # Gửi lại với cùng request_key (idempotency check)
+        p1_retry = record_payment(
+            actor=self.manager,
+            order=self.order,
+            amount=Decimal("300000"),
+            method=Payment.METHOD_CASH,
+            request_key=req_key,
+        )
+        self.assertEqual(p1_retry.pk, p1.pk)
+        self.assertEqual(_calc_total_paid(self.order), Decimal("300000"))
+
+        # Thu vượt quá số còn thiếu (500k - 300k = 200k còn thiếu, thu 300k -> lỗi)
+        with self.assertRaises(BusinessError) as cm:
+            record_payment(
+                actor=self.manager,
+                order=self.order,
+                amount=Decimal("300000"),
+                method=Payment.METHOD_TRANSFER,
+                request_key=uuid.uuid4().hex,
+            )
+        self.assertEqual(cm.exception.code, "AMOUNT_EXCEEDS_REMAINING")
+
+        # Thu nốt 200k còn thiếu
+        p2 = record_payment(
+            actor=self.manager,
+            order=self.order,
+            amount=Decimal("200000"),
+            method=Payment.METHOD_TRANSFER,
+            request_key=uuid.uuid4().hex,
+        )
+        self.assertEqual(_calc_total_paid(self.order), Decimal("500000"))
+
+    def test_handover_requires_zero_balance_and_ready(self):
+        """US-20: Bàn giao xe yêu cầu READY và đã thu đủ tiền."""
+        self.order.status = RepairOrder.STATUS_READY
+        self.order.save(update_fields=["status"])
+
+        # Còn nợ 500k -> bàn giao lỗi
+        with self.assertRaises(BusinessError) as cm:
+            handover_vehicle(
+                actor=self.manager,
+                order=self.order,
+                recipient_name="Hoàng Thị Thanh Toán",
+            )
+        self.assertEqual(cm.exception.code, "OUTSTANDING_BALANCE")
+
+        # Thu tiền đủ 500k
+        record_payment(
+            actor=self.manager,
+            order=self.order,
+            amount=Decimal("500000"),
+            method=Payment.METHOD_TRANSFER,
+            request_key=uuid.uuid4().hex,
+        )
+
+        # Bàn giao thành công
+        handover = handover_vehicle(
+            actor=self.manager,
+            order=self.order,
+            recipient_name="Hoàng Thị Thanh Toán",
+            notes="Xe rửa sạch trước khi giao",
+        )
+        self.assertIsNotNone(handover.pk)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, RepairOrder.STATUS_DELIVERED)
+
+        # Bàn giao lần nữa -> lỗi đã bàn giao
+        with self.assertRaises(BusinessError) as cm:
+            handover_vehicle(
+                actor=self.manager,
+                order=self.order,
+                recipient_name="Hoàng Thị Thanh Toán",
+            )
+        # Sẽ báo lỗi INVALID_STATUS vì order đã là DELIVERED, hoặc ALREADY_DELIVERED
+        self.assertIn(cm.exception.code, ["INVALID_STATUS", "ALREADY_DELIVERED"])
