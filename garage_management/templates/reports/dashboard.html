@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+{% block title %}Báo cáo hoạt động & Doanh thu{% endblock %}
+
+{% block extra_css %}
+<style>
+.stat-widget {
+    border-radius: 12px;
+    padding: 1.5rem;
+    transition: transform 0.2s, box-shadow 0.2s;
+    text-decoration: none;
+    display: block;
+    color: inherit;
+}
+.stat-widget:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.08);
+    color: inherit;
+}
+.stat-widget-icon {
+    font-size: 2.5rem;
+    line-height: 1;
+}
+.chart-container {
+    position: relative;
+    height: 320px;
+    width: 100%;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="bi bi-graph-up-arrow text-primary me-2"></i>Báo cáo hoạt động & Doanh thu</h1>
+        <p class="text-muted mb-0">Theo dõi doanh thu thực thu, xe bàn giao và dịch vụ đã thực hiện</p>
+    </div>
+</div>
+
+<!-- Bộ lọc thời gian -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.from_date.label }}</label>
+                {{ form.from_date }}
+                {% if form.from_date.errors %}
+                <div class="text-danger small mt-1">{% for e in form.from_date.errors %}{{ e }}{% endfor %}</div>
+                {% endif %}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.to_date.label }}</label>
+                {{ form.to_date }}
+                {% if form.to_date.errors %}
+                <div class="text-danger small mt-1">{% for e in form.to_date.errors %}{{ e }}{% endfor %}</div>
+                {% endif %}
+            </div>
+            <div class="col-md-6 d-flex gap-2 align-items-end flex-wrap">
+                <button type="submit" class="btn btn-primary px-3">
+                    <i class="bi bi-funnel me-1"></i> Lọc dữ liệu
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickDate(7)">7 ngày qua</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickDate(30)">30 ngày qua</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setMonthToDate()">Tháng này</button>
+            </div>
+            {% if form.non_field_errors %}
+            <div class="col-12">
+                <div class="alert alert-danger py-2 mb-0 small">
+                    {% for e in form.non_field_errors %}{{ e }}{% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="alert alert-light border d-flex justify-content-between align-items-center mb-4 py-2">
+    <span class="small text-muted">
+        <i class="bi bi-calendar3 me-1"></i> Khoảng thời gian: <strong>{{ from_date|date:"d/m/Y" }}</strong> đến <strong>{{ to_date|date:"d/m/Y" }}</strong>
+    </span>
+</div>
+
+<!-- 3 Thẻ chỉ số chính (KPI) -->
+<div class="row g-4 mb-4">
+    <!-- KPI 1: Doanh thu thực thu -->
+    <div class="col-lg-4 col-md-6">
+        <a href="{% url 'reports:payment_list' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="stat-widget bg-white border border-success-subtle shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Doanh thu thực thu</span>
+                    <h2 class="h3 fw-bold text-success my-1">{{ revenue.total_revenue|floatformat:0 }} ₫</h2>
+                </div>
+                <div class="stat-widget-icon text-success opacity-75">
+                    <i class="bi bi-cash-coin"></i>
+                </div>
+            </div>
+            <div class="small text-muted border-top pt-2 d-flex justify-content-between">
+                <span><i class="bi bi-cash me-1"></i>Tiền mặt: <strong>{{ revenue.cash_revenue|floatformat:0 }} ₫</strong></span>
+                <span><i class="bi bi-bank me-1"></i>CK: <strong>{{ revenue.transfer_revenue|floatformat:0 }} ₫</strong></span>
+            </div>
+            <div class="text-end mt-2">
+                <span class="small text-primary fw-semibold">Chi tiết khoản thu <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+    </div>
+
+    <!-- KPI 2: Số xe hoàn tất bàn giao -->
+    <div class="col-lg-4 col-md-6">
+        <a href="{% url 'reports:completed_orders' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="stat-widget bg-white border border-primary-subtle shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Xe hoàn tất bàn giao</span>
+                    <h2 class="h3 fw-bold text-primary my-1">{{ orders_count }} <span class="fs-6 fw-normal text-muted">xe</span></h2>
+                </div>
+                <div class="stat-widget-icon text-primary opacity-75">
+                    <i class="bi bi-check2-circle"></i>
+                </div>
+            </div>
+            <div class="small text-muted border-top pt-2">
+                <i class="bi bi-shield-check me-1"></i>Đã nghiệm thu KCS & thanh toán đủ
+            </div>
+            <div class="text-end mt-2">
+                <span class="small text-primary fw-semibold">Danh sách bàn giao <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+    </div>
+
+    <!-- KPI 3: Lượt dịch vụ thực hiện -->
+    <div class="col-lg-4 col-md-6">
+        <a href="{% url 'reports:service_usage' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="stat-widget bg-white border border-warning-subtle shadow-sm">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Lượt dịch vụ thực hiện</span>
+                    <h2 class="h3 fw-bold text-warning my-1">{{ service_count }} <span class="fs-6 fw-normal text-muted">lượt</span></h2>
+                </div>
+                <div class="stat-widget-icon text-warning opacity-75">
+                    <i class="bi bi-tools"></i>
+                </div>
+            </div>
+            <div class="small text-muted border-top pt-2">
+                <i class="bi bi-info-circle me-1"></i>Chỉ tính công dịch vụ (không tính phụ tùng)
+            </div>
+            <div class="text-end mt-2">
+                <span class="small text-primary fw-semibold">Chi tiết dịch vụ <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Biểu đồ Chart.js -->
+<div class="row g-4 mb-4">
+    <!-- Biểu đồ Doanh thu theo ngày -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                <span class="fw-semibold"><i class="bi bi-bar-chart-line text-primary me-2"></i>Doanh thu theo ngày (VND)</span>
+            </div>
+            <div class="card-body">
+                {% if revenue.daily_revenue %}
+                <div class="chart-container">
+                    <canvas id="revenueDailyChart"></canvas>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    Không có khoản thu nào trong khoảng thời gian đã chọn.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Biểu đồ Cơ cấu / Top dịch vụ -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                <span class="fw-semibold"><i class="bi bi-pie-chart text-warning me-2"></i>Cơ cấu dịch vụ thực hiện</span>
+            </div>
+            <div class="card-body">
+                {% if top_services %}
+                <div class="chart-container">
+                    <canvas id="serviceUsageChart"></canvas>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    Không có dữ liệu dịch vụ của xe đã bàn giao trong kỳ.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bảng Top dịch vụ thực hiện nhiều nhất -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-list-stars text-primary me-2"></i>Top dịch vụ được thực hiện trong kỳ</span>
+        <a href="{% url 'reports:service_usage' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="btn btn-sm btn-outline-primary">
+            Xem tất cả
+        </a>
+    </div>
+    <div class="card-body p-0">
+        {% if top_services %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th>Mã dịch vụ</th>
+                        <th>Tên dịch vụ</th>
+                        <th>ĐVT</th>
+                        <th class="text-center">Số lượt thực hiện</th>
+                        <th class="text-end">Tổng thành tiền</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for srv in top_services %}
+                    <tr>
+                        <td><span class="badge bg-secondary">{{ forloop.counter }}</span></td>
+                        <td><code>{{ srv.code_snapshot }}</code></td>
+                        <td class="fw-semibold">{{ srv.name_snapshot }}</td>
+                        <td>{{ srv.unit_snapshot }}</td>
+                        <td class="text-center"><span class="badge bg-primary fs-6">{{ srv.total_qty }}</span></td>
+                        <td class="text-end fw-bold text-success">{{ srv.total_amount|floatformat:0 }} ₫</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center text-muted p-4">
+            Chưa có dịch vụ nào được thực hiện trên các xe bàn giao trong kỳ này.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+// Xử lý bộ lọc ngày nhanh
+function setQuickDate(days) {
+    const toDate = new Date();
+    const fromDate = new Date();
+    fromDate.setDate(toDate.getDate() - (days - 1));
+    
+    document.querySelector('input[name="from_date"]').value = fromDate.toISOString().split('T')[0];
+    document.querySelector('input[name="to_date"]').value = toDate.toISOString().split('T')[0];
+    document.querySelector('form').submit();
+}
+
+function setMonthToDate() {
+    const toDate = new Date();
+    const fromDate = new Date(toDate.getFullYear(), toDate.getMonth(), 1);
+    
+    document.querySelector('input[name="from_date"]').value = fromDate.toISOString().split('T')[0];
+    document.querySelector('input[name="to_date"]').value = toDate.toISOString().split('T')[0];
+    document.querySelector('form').submit();
+}
+
+// Khởi tạo Chart.js từ dữ liệu server an toàn
+document.addEventListener("DOMContentLoaded", function() {
+    const revLabels = {{ rev_labels_json|safe }};
+    const revValues = {{ rev_values_json|safe }};
+    const srvLabels = {{ srv_labels_json|safe }};
+    const srvValues = {{ srv_values_json|safe }};
+
+    // 1. Biểu đồ Doanh thu theo ngày
+    const revCanvas = document.getElementById('revenueDailyChart');
+    if (revCanvas && revLabels.length > 0) {
+        new Chart(revCanvas, {
+            type: 'bar',
+            data: {
+                labels: revLabels,
+                datasets: [{
+                    label: 'Doanh thu (VND)',
+                    data: revValues,
+                    backgroundColor: 'rgba(25, 135, 84, 0.65)',
+                    borderColor: 'rgb(25, 135, 84)',
+                    borderWidth: 1.5,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return value.toLocaleString('vi-VN') + ' ₫';
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return ' Doanh thu: ' + context.parsed.y.toLocaleString('vi-VN') + ' ₫';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 2. Biểu đồ Cơ cấu Dịch vụ
+    const srvCanvas = document.getElementById('serviceUsageChart');
+    if (srvCanvas && srvLabels.length > 0) {
+        new Chart(srvCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: srvLabels,
+                datasets: [{
+                    data: srvValues,
+                    backgroundColor: [
+                        '#0d6efd', '#198754', '#ffc107', '#0dcaf0',
+                        '#6f42c1', '#fd7e14', '#20c997', '#d63384'
+                    ]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}
