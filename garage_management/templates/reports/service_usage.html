@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Dịch vụ thực hiện – Báo cáo{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+    <a href="{% url 'reports:dashboard' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> Quay lại Dashboard
+    </a>
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-tools text-warning me-2"></i>Thống kê dịch vụ đã thực hiện</h1>
+</div>
+
+<!-- Bộ lọc ngày -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.from_date.label }}</label>
+                {{ form.from_date }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.to_date.label }}</label>
+                {{ form.to_date }}
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary btn-sm px-3">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách dịch vụ trên các xe đã bàn giao</span>
+        <span class="badge bg-warning text-dark fs-6">{{ total_count }} lượt thực hiện</span>
+    </div>
+    <div class="card-body p-0">
+        {% if top_services %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th>Mã dịch vụ</th>
+                        <th>Tên dịch vụ</th>
+                        <th>ĐVT</th>
+                        <th class="text-center">Số lượt thực hiện</th>
+                        <th class="text-end">Doanh thu đóng góp</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for srv in top_services %}
+                    <tr>
+                        <td><span class="badge bg-secondary">{{ forloop.counter }}</span></td>
+                        <td><code>{{ srv.code_snapshot }}</code></td>
+                        <td class="fw-semibold">{{ srv.name_snapshot }}</td>
+                        <td>{{ srv.unit_snapshot }}</td>
+                        <td class="text-center"><span class="badge bg-primary fs-6">{{ srv.total_qty }}</span></td>
+                        <td class="text-end fw-bold text-success fs-6">{{ srv.total_amount|floatformat:0 }} ₫</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center text-muted p-5">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            Không có dịch vụ nào được thực hiện trên các xe đã bàn giao trong kỳ này.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

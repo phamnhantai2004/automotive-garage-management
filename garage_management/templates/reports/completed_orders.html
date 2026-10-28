@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Xe hoàn tất bàn giao – Báo cáo{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+    <a href="{% url 'reports:dashboard' %}?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> Quay lại Dashboard
+    </a>
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-check2-circle text-primary me-2"></i>Danh sách xe đã hoàn tất bàn giao</h1>
+</div>
+
+<!-- Bộ lọc ngày -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.from_date.label }}</label>
+                {{ form.from_date }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">{{ form.to_date.label }}</label>
+                {{ form.to_date }}
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary btn-sm px-3">
+                    <i class="bi bi-funnel me-1"></i> Lọc
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Bảng chi tiết bàn giao -->
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách phiếu hoàn tất bàn giao</span>
+        <span class="badge bg-primary fs-6">{{ total_count }} xe</span>
+    </div>
+    <div class="card-body p-0">
+        {% if page %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Thời điểm bàn giao</th>
+                        <th>Phiếu sửa chữa</th>
+                        <th>Biển số xe</th>
+                        <th>Hãng xe / Dòng</th>
+                        <th>Chủ xe</th>
+                        <th>Người nhận</th>
+                        <th>Người giao</th>
+                        <th class="text-end">Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in page %}
+                    <tr>
+                        <td><span class="badge bg-secondary">#{{ h.pk }}</span></td>
+                        <td>{{ h.delivered_at|date:"d/m/Y H:i" }}</td>
+                        <td>
+                            <a href="{% url 'workshop:order_detail' h.order_id %}" class="fw-semibold text-decoration-none">
+                                {{ h.order.code }}
+                            </a>
+                        </td>
+                        <td><span class="fw-bold">{{ h.order.vehicle.plate_normalized }}</span></td>
+                        <td>{{ h.order.vehicle.brand }} {{ h.order.vehicle.model }}</td>
+                        <td>{{ h.order.customer.full_name }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ h.recipient_name }}</span></td>
+                        <td><small class="text-muted">{{ h.delivered_by.full_name }}</small></td>
+                        <td class="text-end">
+                            <a href="{% url 'workshop:order_detail' h.order_id %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i> Xem
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page.has_other_pages %}
+        <div class="card-footer bg-white border-0 py-3">
+            <nav>
+                <ul class="pagination pagination-sm justify-content-center mb-0">
+                    {% if page.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}&page={{ page.previous_page_number }}">Trước</a>
+                    </li>
+                    {% endif %}
+                    <li class="page-item disabled"><span class="page-link">Trang {{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+                    {% if page.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?from_date={{ from_date|date:'Y-m-d' }}&to_date={{ to_date|date:'Y-m-d' }}&page={{ page.next_page_number }}">Tiếp</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="text-center text-muted p-5">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            Không có xe nào được bàn giao trong khoảng thời gian đã chọn.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
