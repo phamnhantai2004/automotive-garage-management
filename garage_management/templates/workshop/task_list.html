@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}Task List{% endblock %}
+{% block content %}
+<h1 class="h4 fw-bold mb-4"><i class="bi bi-list-task text-primary me-2"></i>Công việc</h1>
+<div class="table-wrapper">
+    {% if page.object_list %}
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead><tr><th>Phiếu</th><th>Loại</th><th>Mô tả</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+                {% for task in page.object_list %}
+                <tr>
+                    <td><span class="badge bg-dark">{{ task.order.code }}</span></td>
+                    <td><span class="badge bg-info text-dark">{{ task.get_kind_display }}</span></td>
+                    <td>{{ task.description|truncatechars:50 }}</td>
+                    <td><span class="status-chip" data-status="{{ task.status }}">{{ task.get_status_display }}</span></td>
+                    <td><a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5"><i class="bi bi-list-check empty-icon"></i><h5>Không có công việc nào</h5></div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Kiểm tra hoàn tất sửa chữa – Phiếu {{ order.code }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+            <h1 class="h4 fw-bold mb-0"><i class="bi bi-patch-check-fill text-success me-2"></i>Kiểm tra hoàn tất sửa chữa</h1>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+                <span>Phiếu sửa chữa {{ order.code }}</span>
+                <span class="badge bg-primary">{{ order.vehicle.plate_normalized }}</span>
+            </div>
+            <div class="card-body p-4">
+                <div class="mb-3 p-3 bg-light rounded border">
+                    <div class="small">Xe: <strong>{{ order.vehicle.plate_normalized }}</strong> ({{ order.vehicle.brand }} {{ order.vehicle.model }})</div>
+                    <div class="small">Chủ xe: <strong>{{ order.customer.full_name }}</strong></div>
+                    <div class="small">Yêu cầu ban đầu: {{ order.request }}</div>
+                </div>
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">{{ form.result.label }} (*):</label>
+                        <div class="p-3 bg-light rounded border">
+                            {% for radio in form.result %}
+                            <div class="form-check mb-2">
+                                {{ radio.tag }}
+                                <label class="form-check-label fw-semibold" for="{{ radio.id_for_label }}">
+                                    {{ radio.choice_label }}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if form.result.errors %}
+                        <div class="text-danger small mt-1">{{ form.result.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">{{ form.notes.label }} (*):</label>
+                        {{ form.notes }}
+                        {% if form.notes.errors %}
+                        <div class="text-danger small mt-1">{{ form.notes.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger mb-3">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                        <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary">Hủy bỏ</a>
+                        <button type="submit" class="btn btn-success px-4 fw-semibold">
+                            <i class="bi bi-check-circle me-1"></i> Lưu kết quả kiểm tra
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

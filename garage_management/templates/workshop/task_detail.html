@@ -1,0 +1,148 @@
+{% extends "base.html" %}{% block title %}Chi tiết công việc{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+    <a href="{% url 'workshop:order_detail' task.order_id %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+    <h1 class="h4 fw-bold mb-0">Công việc #{{ task.pk }}</h1>
+    <span class="badge {% if task.kind == 'INSPECTION' %}bg-info text-dark{% else %}bg-primary{% endif %}">{{ task.get_kind_display }}</span>
+    <span class="status-chip" data-status="{{ task.status }}">{{ task.get_status_display }}</span>
+</div>
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-dark text-white"><i class="bi bi-info-circle me-2"></i>Thông tin công việc</div>
+            <div class="card-body">
+                <p class="mb-2"><strong>Phiếu sửa chữa:</strong> <a href="{% url 'workshop:order_detail' task.order_id %}">{{ task.order.code }}</a> (Xe: <strong>{{ task.order.vehicle.plate_normalized }}</strong>)</p>
+                <p class="mb-2"><strong>Khách hàng:</strong> {{ task.order.customer.full_name }}</p>
+                <p class="mb-2"><strong>Mô tả:</strong> {{ task.description }}</p>
+                {% if task.result %}<p class="mb-2"><strong>Kết quả / Tiến độ:</strong> {{ task.result }}</p>{% endif %}
+                {% if task.started_at %}<p class="mb-2"><strong>Bắt đầu:</strong> {{ task.started_at|date:"d/m/Y H:i" }}</p>{% endif %}
+                {% if task.completed_at %}<p class="mb-2"><strong>Hoàn tất:</strong> {{ task.completed_at|date:"d/m/Y H:i" }}</p>{% endif %}
+            </div>
+        </div>
+
+        <!-- Thông tin Kỹ thuật viên phụ trách -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-light fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-person-badge me-2"></i>Kỹ thuật viên phụ trách</span>
+                {% if user.role == 'manager' and task.status != 'DONE' and task.status != 'CANCELLED' %}
+                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignTaskModal">
+                    <i class="bi bi-person-gear me-1"></i> {% if task.current_assignment %}Đổi KTV{% else %}Phân công{% endif %}
+                </button>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if task.current_assignment %}
+                <div class="d-flex align-items-center mb-2">
+                    <div class="avatar bg-primary text-white rounded-circle p-2 me-3 d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="bi bi-person-fill fs-5"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold">{{ task.current_assignment.technician.full_name }}</div>
+                        <div class="text-muted small">{{ task.current_assignment.technician.phone|default:task.current_assignment.technician.email }}</div>
+                    </div>
+                </div>
+                <div class="small text-muted border-top pt-2 mt-2">
+                    <div><strong>Phân công lúc:</strong> {{ task.current_assignment.assigned_at|date:"d/m/Y H:i" }} bởi {{ task.current_assignment.assigned_by.full_name }}</div>
+                    {% if task.current_assignment.due_at %}
+                    <div><strong>Hạn dự kiến:</strong> {{ task.current_assignment.due_at|date:"d/m/Y H:i" }}</div>
+                    {% endif %}
+                    {% if task.current_assignment.reason %}
+                    <div><strong>Ghi chú:</strong> {{ task.current_assignment.reason }}</div>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="text-muted small">
+                    <i class="bi bi-exclamation-circle text-warning me-1"></i> Công việc này chưa có kỹ thuật viên phụ trách.
+                    {% if user.role == 'manager' and task.status != 'DONE' and task.status != 'CANCELLED' %}
+                    <div class="mt-2">
+                        <button type="button" class="btn btn-sm btn-primary w-100" data-bs-toggle="modal" data-bs-target="#assignTaskModal">
+                            <i class="bi bi-person-plus me-1"></i> Phân công KTV ngay
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-light fw-semibold"><i class="bi bi-gear me-2"></i>Thao tác xử lý</div>
+            <div class="card-body d-flex flex-column gap-2">
+                {% if task.status == 'TODO' %}
+                {% if task.kind == 'INSPECTION' %}
+                <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-primary mb-2">
+                    <i class="bi bi-clipboard-check me-2"></i>Ghi kết quả kiểm tra
+                </a>
+                {% endif %}
+                <form method="post" action="{% url 'workshop:task_start' task.pk %}">{% csrf_token %}
+                    <button class="btn btn-success w-100"><i class="bi bi-play-fill me-2"></i>Bắt đầu</button>
+                </form>
+                {% elif task.status == 'IN_PROGRESS' %}
+                <a href="{% url 'workshop:task_progress' task.pk %}" class="btn btn-outline-primary">Cập nhật tiến độ</a>
+                {% if task.kind == 'INSPECTION' %}
+                <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-primary">Ghi kết quả kiểm tra</a>
+                {% else %}
+                <form method="post" action="{% url 'workshop:task_complete' task.pk %}">{% csrf_token %}
+                    <input type="hidden" name="result" value="{{ task.result }}">
+                    <button class="btn btn-success w-100" data-confirm="Hoàn thành công việc?"><i class="bi bi-check-circle me-2"></i>Hoàn thành</button>
+                </form>
+                {% endif %}
+                {% elif task.status == 'DONE' %}
+                <div class="alert alert-success mb-0">
+                    <i class="bi bi-check-circle-fill me-2"></i>Công việc đã hoàn tất.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if user.role == 'manager' and task.status != 'DONE' and task.status != 'CANCELLED' %}
+<!-- Modal phân công KTV cho task này -->
+<div class="modal fade text-start" id="assignTaskModal" tabindex="-1" aria-labelledby="assignTaskModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" action="{% url 'workshop:assign_task' task.order_id %}">
+                {% csrf_token %}
+                <input type="hidden" name="task_id" value="{{ task.pk }}">
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title h6 fw-bold" id="assignTaskModalLabel">
+                        <i class="bi bi-person-gear me-2 text-primary"></i>Phân công KTV – Task #{{ task.pk }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="p-2 mb-3 bg-light rounded small border">
+                        <strong>Công việc:</strong> {{ task.description }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Chọn Kỹ thuật viên <span class="text-danger">*</span>:</label>
+                        <select name="technician_id" class="form-select" required>
+                            <option value="">-- Chọn kỹ thuật viên --</option>
+                            {% for tech in active_technicians %}
+                            <option value="{{ tech.pk }}" {% if task.current_assignment and task.current_assignment.technician_id == tech.pk %}selected{% endif %}>
+                                {{ tech.full_name }} ({{ tech.phone|default:tech.email }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ghi chú phân công:</label>
+                        <input type="text" name="reason" class="form-control" placeholder="Tùy chọn">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-check-circle me-1"></i> Lưu phân công
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
