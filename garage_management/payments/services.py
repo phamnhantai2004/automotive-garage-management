@@ -17,12 +17,13 @@ from .models import Payment
 
 
 def _calc_total_due(order):
-    """Tổng phải thu = tổng ACCEPTED quotation lines."""
+    """Tổng phải thu = tổng ACCEPTED quotation lines (chỉ tính dòng khách đã duyệt)."""
     from django.db.models import F
     from quotations.models import Quotation
     result = (
         order.quotations
         .filter(status=Quotation.STATUS_ACCEPTED)
+        .filter(lines__is_accepted=True)
         .values_list("lines__quantity", "lines__unit_price")
     )
     total = Decimal(0)

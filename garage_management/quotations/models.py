@@ -95,7 +95,17 @@ class Quotation(models.Model):
 
     @property
     def total(self):
-        """Tổng tiền báo giá."""
+        """Tổng tiền báo giá (nếu đã duyệt chỉ tính các dòng được khách chấp thuận)."""
+        from django.db.models import F, Sum
+        lines_qs = self.lines.filter(is_accepted=True) if self.status == self.STATUS_ACCEPTED else self.lines.all()
+        result = lines_qs.aggregate(
+            total=Sum(F("quantity") * F("unit_price"))
+        )
+        return result["total"] or 0
+
+    @property
+    def raw_total(self):
+        """Tổng tiền toàn bộ các dòng ban đầu."""
         from django.db.models import F, Sum
         result = self.lines.aggregate(
             total=Sum(F("quantity") * F("unit_price"))
@@ -123,6 +133,7 @@ class QuotationLine(models.Model):
     unit_price = models.DecimalField(
         "Đơn giá (VND)", max_digits=18, decimal_places=0,
     )
+    is_accepted = models.BooleanField("Khách chấp thuận", default=True)
 
     class Meta:
         db_table = "quotation_line"

@@ -120,6 +120,7 @@ def quotation_decide_view(request, pk):
         note = request.POST.get("note", "")
         channel = request.POST.get("channel", "PORTAL")
         confirmed_person = request.POST.get("confirmed_person", "")
+        accepted_lines = request.POST.getlist("accepted_lines") if "accepted_lines" in request.POST else None
         try:
             decide_quotation(
                 actor=request.user,
@@ -128,6 +129,7 @@ def quotation_decide_view(request, pk):
                 note=note,
                 channel=channel,
                 confirmed_person=confirmed_person,
+                accepted_line_ids=accepted_lines,
             )
             messages.success(request, f"Đã ghi nhận quyết định ({'Chấp thuận' if decision == 'ACCEPTED' else 'Từ chối'}).")
         except BusinessError as e:

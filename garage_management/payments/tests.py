@@ -185,3 +185,59 @@ class PaymentTests(TestCase):
             )
         # Sẽ báo lỗi INVALID_STATUS vì order đã là DELIVERED, hoặc ALREADY_DELIVERED
         self.assertIn(cm.exception.code, ["INVALID_STATUS", "ALREADY_DELIVERED"])
+
+    def test_total_due_only_includes_accepted_quotation_lines(self):
+        """Kiểm tra tổng phải thu chỉ tính các dòng được khách duyệt, không tính dòng bỏ qua."""
+        # Tạo thêm 1 xe khác để không trùng xe đang mở phiếu
+        vehicle2 = Vehicle.objects.create(
+            customer=self.customer,
+            plate_normalized="30A-88877",
+            brand="Toyota",
+            model="Vios",
+            manufacture_year=2020,
+        )
+        extra_item = CatalogItem.objects.create(
+            code="SRV-WASH",
+            name="Rửa xe cao cấp",
+            kind=CatalogItem.KIND_SERVICE,
+            unit="Lần",
+            reference_price=Decimal("100000"),
+            is_active=True,
+        )
+
+        order2 = receive_vehicle(
+            actor=self.manager,
+            vehicle_id=vehicle2.pk,
+            received_odometer=10500,
+            initial_condition="Tốt",
+            request_text="Bảo dưỡng thêm",
+        )
+        quote2 = create_quotation(actor=self.manager, order=order2, kind=Quotation.KIND_BASE)
+        line_a = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote2.pk,
+            catalog_item_id=self.catalog_item.pk,
+            quantity=1,
+            unit_price=Decimal("500000"),
+        )
+        line_b = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote2.pk,
+            catalog_item_id=extra_item.pk,
+            quantity=1,
+            unit_price=Decimal("100000"),
+        )
+        send_quotation(actor=self.manager, quotation_id=quote2.pk)
+
+        # Khách chỉ duyệt line_a (500k), bỏ qua line_b (100k)
+        decide_quotation(
+            actor=self.cust_user,
+            quotation_id=quote2.pk,
+            decision="ACCEPTED",
+            accepted_line_ids=[line_a.pk],
+        )
+
+        order2.refresh_from_db()
+        # Tổng phải thu chỉ là 500.000, không phải 600.000
+        due = _calc_total_due(order2)
+        self.assertEqual(due, Decimal("500000"))

@@ -178,3 +178,66 @@ class QuotationTests(TestCase):
 
         # Đã tạo thêm repair task
         self.assertTrue(self.order.tasks.filter(quote_line__quotation=supp_quote).exists())
+
+    def test_selective_quotation_approval_creates_only_accepted_tasks(self):
+        """Khách hàng bỏ bớt 1 dịch vụ: chỉ tạo task cho mục được chọn, tổng tiền tính theo mục chọn."""
+        quote = create_quotation(actor=self.manager, order=self.order, kind=Quotation.KIND_BASE)
+        line1 = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.labor_item.pk,
+            quantity=1,
+            unit_price=Decimal("150000"),
+        )
+        line2 = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.part_item.pk,
+            quantity=1,
+            unit_price=Decimal("650000"),
+        )
+        send_quotation(actor=self.manager, quotation_id=quote.pk)
+
+        # Khách chỉ duyệt line1 (công thay nhớt), bỏ qua line2 (nhớt)
+        decide_quotation(
+            actor=self.cust_user,
+            quotation_id=quote.pk,
+            decision="ACCEPTED",
+            accepted_line_ids=[line1.pk],
+            note="Khách đã tự mang nhớt, chỉ làm công",
+        )
+        quote.refresh_from_db()
+        line1.refresh_from_db()
+        line2.refresh_from_db()
+
+        self.assertTrue(line1.is_accepted)
+        self.assertFalse(line2.is_accepted)
+
+        # Tổng tiền chỉ là 150.000, raw_total là 800.000
+        self.assertEqual(quote.total, Decimal("150000"))
+        self.assertEqual(quote.raw_total, Decimal("800000"))
+
+        # Chỉ có 1 WorkTask được tạo (cho line1)
+        repair_tasks = self.order.tasks.filter(kind=WorkTask.KIND_REPAIR)
+        self.assertEqual(repair_tasks.count(), 1)
+        self.assertEqual(repair_tasks.first().quote_line_id, line1.pk)
+
+    def test_selective_quotation_approval_requires_at_least_one_item(self):
+        """Khách bấm đồng ý nhưng bỏ chọn tất cả mục -> báo lỗi yêu cầu chọn ít nhất 1 mục."""
+        quote = create_quotation(actor=self.manager, order=self.order, kind=Quotation.KIND_BASE)
+        add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.labor_item.pk,
+            quantity=1,
+        )
+        send_quotation(actor=self.manager, quotation_id=quote.pk)
+
+        with self.assertRaises(BusinessError) as ctx:
+            decide_quotation(
+                actor=self.cust_user,
+                quotation_id=quote.pk,
+                decision="ACCEPTED",
+                accepted_line_ids=[],
+            )
+        self.assertEqual(ctx.exception.code, "NO_LINE_SELECTED")

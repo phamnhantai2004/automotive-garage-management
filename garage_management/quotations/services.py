@@ -144,10 +144,11 @@ def send_quotation(*, actor, quotation_id):
 
 
 @transaction.atomic
-def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL", confirmed_person=""):
+def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL", confirmed_person="", accepted_line_ids=None):
     """
     US-13: Khách duyệt/từ chối; manager ghi nhận xác nhận trực tiếp (channel=DIRECT).
-    Khi ACCEPTED: tạo task theo từng dòng duy nhất.
+    Khi ACCEPTED: Khách có thể chọn lọc các dòng chấp thuận qua accepted_line_ids.
+    Chỉ các dòng được chấp thuận mới tạo WorkTask và tính tiền.
     """
     from workshop.models import WorkTask
 
@@ -184,8 +185,31 @@ def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL"
     quote.save(update_fields=["status", "decided_by", "decided_at", "decision_note", "decision_channel", "confirmed_person"])
 
     if decision == "ACCEPTED":
-        # Tạo task cho từng dòng duy nhất
-        for line in quote.lines.all():
+        all_lines = list(quote.lines.all())
+        if accepted_line_ids is not None:
+            # Khách hoặc quản lý chỉ định danh sách dòng được chấp thuận
+            selected_ids = {int(lid) for lid in accepted_line_ids if str(lid).isdigit()}
+            if not selected_ids:
+                raise BusinessError("Vui lòng chọn ít nhất một hạng mục để duyệt hoặc chọn Từ chối báo giá.", code="NO_LINE_SELECTED")
+
+            for line in all_lines:
+                is_selected = line.pk in selected_ids
+                if line.is_accepted != is_selected:
+                    line.is_accepted = is_selected
+                    line.save(update_fields=["is_accepted"])
+        else:
+            # Mặc định chấp thuận tất cả nếu không lọc
+            for line in all_lines:
+                if not line.is_accepted:
+                    line.is_accepted = True
+                    line.save(update_fields=["is_accepted"])
+
+        accepted_lines = list(quote.lines.filter(is_accepted=True))
+        if not accepted_lines:
+            raise BusinessError("Báo giá không có hạng mục nào được chấp thuận.", code="NO_ACCEPTED_LINES")
+
+        # Tạo task cho từng dòng được chấp thuận
+        for line in accepted_lines:
             if not hasattr(line, "work_task"):
                 WorkTask.objects.create(
                     order=quote.order,
@@ -194,6 +218,7 @@ def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL"
                     description=f"[{line.kind_snapshot}] {line.name_snapshot} (x{line.quantity})",
                     status=WorkTask.STATUS_TODO,
                 )
+
         # Chuyển order sang REPAIRING
         order = quote.order
         if order.status != "REPAIRING":
@@ -204,7 +229,12 @@ def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL"
         actor=actor,
         action=f"QUOTATION_{decision}",
         order=quote.order,
-        details={"quotation_id": quote.pk, "channel": channel, "decision": decision},
+        details={
+            "quotation_id": quote.pk,
+            "channel": channel,
+            "decision": decision,
+            "accepted_lines_count": quote.lines.filter(is_accepted=True).count() if decision == "ACCEPTED" else 0,
+        },
     )
 
     return quote

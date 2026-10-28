@@ -55,18 +55,30 @@
             </div>
             <div class="card-body">
                 {% if user.role == 'customer' %}
-                <p class="small text-muted mb-3">Vui lòng kiểm tra các hạng mục và chi phí. Nhấn <strong>Đồng ý</strong> để gara tiến hành sửa chữa, hoặc <strong>Từ chối</strong> nếu chưa phù hợp.</p>
+                <div class="alert alert-info py-2 px-3 small mb-3">
+                    <i class="bi bi-info-circle me-1"></i><strong>Quyền lợi của bạn:</strong> Bạn có thể bỏ tích những hạng mục chưa cần thiết ở bảng bên phải. Gara sẽ chỉ thực hiện và tính tiền những dịch vụ bạn đã chọn.
+                </div>
+                <div class="mb-3 p-2 bg-light rounded border">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>Đã chọn:</span>
+                        <span class="fw-bold text-dark"><span id="selectedCount">{{ quote.lines.count }}</span> / {{ quote.lines.count }} mục</span>
+                    </div>
+                    <div class="d-flex justify-content-between small mt-1">
+                        <span class="fw-semibold">Tổng tạm tính:</span>
+                        <span class="fw-bold text-success fs-6"><span id="displaySelectedTotal">{{ quote.total|floatformat:0 }}</span> ₫</span>
+                    </div>
+                </div>
                 <div class="d-flex flex-column gap-2">
-                    <form method="post" action="{% url 'quotations:quotation_decide' quote.pk %}">
+                    <form method="post" action="{% url 'quotations:quotation_decide' quote.pk %}" id="acceptForm">
                         {% csrf_token %}
                         <input type="hidden" name="decision" value="ACCEPTED">
                         <input type="hidden" name="channel" value="PORTAL">
-                        <button type="submit" class="btn btn-success w-100" data-confirm="Bạn xác nhận đồng ý với báo giá này?">
-                            <i class="bi bi-check-lg me-1"></i> Đồng ý sửa chữa
+                        <button type="submit" class="btn btn-success w-100" id="btnAcceptQuote" data-confirm="Bạn xác nhận đồng ý sửa chữa các hạng mục đã chọn?">
+                            <i class="bi bi-check-lg me-1"></i> Đồng ý sửa chữa (<span id="btnTotalText">{{ quote.total|floatformat:0 }} ₫</span>)
                         </button>
                     </form>
                     <button class="btn btn-outline-danger w-100" type="button" data-bs-toggle="collapse" data-bs-target="#rejectCollapse">
-                        <i class="bi bi-x-lg me-1"></i> Từ chối báo giá
+                        <i class="bi bi-x-lg me-1"></i> Từ chối toàn bộ báo giá
                     </button>
                     <div class="collapse mt-2" id="rejectCollapse">
                         <form method="post" action="{% url 'quotations:quotation_decide' quote.pk %}" class="card card-body p-2 bg-light">
@@ -82,7 +94,17 @@
 
                 {% elif user.role == 'manager' %}
                 <p class="small text-muted mb-2"><i class="bi bi-telephone me-1"></i>Ghi nhận xác nhận trực tiếp từ khách hàng (qua điện thoại / tại quầy):</p>
-                <form method="post" action="{% url 'quotations:quotation_decide' quote.pk %}">
+                <div class="mb-3 p-2 bg-light rounded border">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>Hạng mục khách chọn:</span>
+                        <span class="fw-bold text-dark"><span id="selectedCountMgr">{{ quote.lines.count }}</span> / {{ quote.lines.count }} mục</span>
+                    </div>
+                    <div class="d-flex justify-content-between small mt-1">
+                        <span class="fw-semibold">Tổng tiền khách duyệt:</span>
+                        <span class="fw-bold text-success fs-6"><span id="displaySelectedTotalMgr">{{ quote.total|floatformat:0 }}</span> ₫</span>
+                    </div>
+                </div>
+                <form method="post" action="{% url 'quotations:quotation_decide' quote.pk %}" id="managerAcceptForm">
                     {% csrf_token %}
                     <input type="hidden" name="channel" value="DIRECT">
                     <div class="mb-2">
@@ -91,11 +113,11 @@
                     </div>
                     <div class="mb-2">
                         <label class="form-label small fw-semibold">Ghi chú xác nhận:</label>
-                        <input type="text" name="note" class="form-control form-control-sm" placeholder="VD: Khách gọi xác nhận lúc 10h">
+                        <input type="text" name="note" class="form-control form-control-sm" placeholder="VD: Khách bỏ bớt một số mục chưa cần">
                     </div>
                     <div class="d-flex gap-2">
-                        <button type="submit" name="decision" value="ACCEPTED" class="btn btn-success btn-sm flex-grow-1" data-confirm="Xác nhận khách hàng đã đồng ý báo giá?">
-                            <i class="bi bi-check-circle me-1"></i>Khách đồng ý
+                        <button type="submit" name="decision" value="ACCEPTED" class="btn btn-success btn-sm flex-grow-1" id="btnManagerAccept" data-confirm="Xác nhận khách hàng đã đồng ý các hạng mục đã chọn?">
+                            <i class="bi bi-check-circle me-1"></i>Khách đồng ý (<span id="btnMgrTotalText">{{ quote.total|floatformat:0 }} ₫</span>)
                         </button>
                         <button type="submit" name="decision" value="REJECTED" class="btn btn-outline-danger btn-sm" data-confirm="Xác nhận khách từ chối báo giá?">
                             Khách từ chối
@@ -119,6 +141,13 @@
                     <table class="table mb-0 align-middle">
                         <thead class="table-light">
                             <tr>
+                                {% if quote.status == 'PENDING' %}
+                                <th class="text-center" style="width: 50px;">
+                                    <input type="checkbox" id="selectAllCheckbox" checked title="Chọn / Bỏ chọn tất cả" class="form-check-input" style="cursor: pointer;">
+                                </th>
+                                {% elif quote.status == 'ACCEPTED' %}
+                                <th class="text-center" style="width: 95px;">Trạng thái</th>
+                                {% endif %}
                                 <th>#</th>
                                 <th>Loại</th>
                                 <th>Mã & Tên dịch vụ / Phụ tùng</th>
@@ -133,7 +162,24 @@
                         </thead>
                         <tbody>
                             {% for line in quote.lines.all %}
-                            <tr>
+                            <tr class="line-row {% if quote.status == 'ACCEPTED' and not line.is_accepted %}table-light opacity-50{% endif %}" id="row_{{ line.pk }}">
+                                {% if quote.status == 'PENDING' %}
+                                <td class="text-center">
+                                    {% if user.role == 'customer' %}
+                                    <input type="checkbox" name="accepted_lines" value="{{ line.pk }}" checked form="acceptForm" class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" id="chk_{{ line.pk }}" style="cursor: pointer;">
+                                    {% elif user.role == 'manager' %}
+                                    <input type="checkbox" name="accepted_lines" value="{{ line.pk }}" checked form="managerAcceptForm" class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" id="chk_{{ line.pk }}" style="cursor: pointer;">
+                                    {% endif %}
+                                </td>
+                                {% elif quote.status == 'ACCEPTED' %}
+                                <td class="text-center">
+                                    {% if line.is_accepted %}
+                                    <span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>Đã duyệt</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary"><i class="bi bi-dash-circle me-1"></i>Đã hoãn</span>
+                                    {% endif %}
+                                </td>
+                                {% endif %}
                                 <td>{{ forloop.counter }}</td>
                                 <td>
                                     <span class="badge {% if line.kind_snapshot == 'SERVICE' %}bg-info text-dark{% else %}bg-primary{% endif %}">
@@ -141,13 +187,15 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="fw-semibold">{{ line.name_snapshot }}</div>
+                                    <div class="fw-semibold {% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-decoration-line-through text-muted{% endif %}">{{ line.name_snapshot }}</div>
                                     <small class="text-muted">{{ line.code_snapshot }}</small>
                                 </td>
                                 <td>{{ line.unit_snapshot }}</td>
                                 <td class="text-center fw-bold">{{ line.quantity }}</td>
                                 <td class="text-end">{{ line.unit_price|floatformat:0 }} ₫</td>
-                                <td class="text-end fw-bold text-primary">{{ line.line_total|floatformat:0 }} ₫</td>
+                                <td class="text-end fw-bold {% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-muted text-decoration-line-through{% else %}text-primary{% endif %}">
+                                    {{ line.line_total|floatformat:0 }} ₫
+                                </td>
                                 {% if quote.status == 'DRAFT' and user.role == 'manager' %}
                                 <td class="text-center">
                                     <form method="post" action="{% url 'quotations:quotation_remove_line' quote.pk line.pk %}" style="display:inline;">
@@ -161,7 +209,7 @@
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="8" class="text-center py-4 text-muted">
+                                <td colspan="9" class="text-center py-4 text-muted">
                                     <i class="bi bi-cart-x fs-3 d-block mb-2"></i>
                                     Chưa có hạng mục nào trong báo giá.
                                 </td>
@@ -169,11 +217,33 @@
                             {% endfor %}
                         </tbody>
                         <tfoot class="table-light">
+                            {% if quote.status == 'PENDING' %}
+                            <tr>
+                                <td colspan="{% if quote.status == 'DRAFT' and user.role == 'manager' %}7{% else %}6{% endif %}" class="text-end text-muted small">TỔNG TOÀN BỘ BAN ĐẦU:</td>
+                                <td class="text-end text-muted small">{{ quote.raw_total|floatformat:0 }} ₫</td>
+                            </tr>
+                            <tr class="fw-bold fs-6">
+                                <td colspan="{% if quote.status == 'DRAFT' and user.role == 'manager' %}7{% else %}6{% endif %}" class="text-end">TỔNG MỤC ĐƯỢC CHỌN:</td>
+                                <td class="text-end text-success fs-5"><span id="tableSelectedTotal">{{ quote.total|floatformat:0 }}</span> ₫</td>
+                            </tr>
+                            {% elif quote.status == 'ACCEPTED' %}
+                            {% if quote.raw_total != quote.total %}
+                            <tr>
+                                <td colspan="6" class="text-end text-muted small">Tổng dự tính ban đầu:</td>
+                                <td class="text-end text-muted small text-decoration-line-through">{{ quote.raw_total|floatformat:0 }} ₫</td>
+                            </tr>
+                            {% endif %}
+                            <tr class="fw-bold fs-6">
+                                <td colspan="6" class="text-end">TỔNG TIỀN ĐÃ DUYỆT:</td>
+                                <td class="text-end text-success fs-5">{{ quote.total|floatformat:0 }} ₫</td>
+                            </tr>
+                            {% else %}
                             <tr class="fw-bold fs-6">
                                 <td colspan="{% if quote.status == 'DRAFT' and user.role == 'manager' %}6{% else %}5{% endif %}" class="text-end">TỔNG CỘNG:</td>
                                 <td class="text-end text-success fs-5">{{ quote.total|floatformat:0 }} ₫</td>
                                 {% if quote.status == 'DRAFT' and user.role == 'manager' %}<td></td>{% endif %}
                             </tr>
+                            {% endif %}
                         </tfoot>
                     </table>
                 </div>
@@ -215,9 +285,11 @@
                 </form>
             </div>
         </div>
+        {% endif %}
 
         <script>
             document.addEventListener('DOMContentLoaded', function() {
+                // Xử lý chọn nhanh giá từ danh mục
                 const select = document.getElementById('catalogSelect');
                 const priceInput = document.getElementById('unitPriceInput');
                 if (select && priceInput) {
@@ -228,9 +300,84 @@
                         }
                     });
                 }
+
+                // Xử lý chọn / bỏ bớt dịch vụ khi duyệt báo giá
+                const checkboxes = document.querySelectorAll('.line-select-checkbox');
+                const selectAll = document.getElementById('selectAllCheckbox');
+                const btnAccept = document.getElementById('btnAcceptQuote');
+                const btnMgrAccept = document.getElementById('btnManagerAccept');
+
+                function formatVND(num) {
+                    return new Intl.NumberFormat('vi-VN').format(num) + ' ₫';
+                }
+
+                function updateSelectionTotals() {
+                    let total = 0;
+                    let count = 0;
+                    checkboxes.forEach(function(cb) {
+                        const row = document.getElementById('row_' + cb.value);
+                        if (cb.checked) {
+                            total += parseFloat(cb.dataset.price || 0);
+                            count++;
+                            if (row) row.classList.remove('table-light', 'opacity-50');
+                        } else {
+                            if (row) row.classList.add('table-light', 'opacity-50');
+                        }
+                    });
+
+                    // Cập nhật các vị trí hiển thị tổng tiền
+                    const dispCust = document.getElementById('displaySelectedTotal');
+                    if (dispCust) dispCust.textContent = new Intl.NumberFormat('vi-VN').format(total);
+                    const dispMgr = document.getElementById('displaySelectedTotalMgr');
+                    if (dispMgr) dispMgr.textContent = new Intl.NumberFormat('vi-VN').format(total);
+                    const tblTotal = document.getElementById('tableSelectedTotal');
+                    if (tblTotal) tblTotal.textContent = new Intl.NumberFormat('vi-VN').format(total);
+
+                    const countCust = document.getElementById('selectedCount');
+                    if (countCust) countCust.textContent = count;
+                    const countMgr = document.getElementById('selectedCountMgr');
+                    if (countMgr) countMgr.textContent = count;
+
+                    const btnText = document.getElementById('btnTotalText');
+                    if (btnText) btnText.textContent = formatVND(total);
+                    const btnMgrText = document.getElementById('btnMgrTotalText');
+                    if (btnMgrText) btnMgrText.textContent = formatVND(total);
+
+                    // Khóa nút nếu chưa chọn hạng mục nào
+                    if (btnAccept) {
+                        btnAccept.disabled = (count === 0);
+                        if (count === 0) {
+                            btnAccept.title = 'Vui lòng chọn ít nhất 1 mục hoặc chọn Từ chối';
+                        } else {
+                            btnAccept.title = '';
+                        }
+                    }
+                    if (btnMgrAccept) {
+                        btnMgrAccept.disabled = (count === 0);
+                    }
+
+                    if (selectAll) {
+                        selectAll.checked = (count === checkboxes.length && checkboxes.length > 0);
+                        selectAll.indeterminate = (count > 0 && count < checkboxes.length);
+                    }
+                }
+
+                if (checkboxes.length > 0) {
+                    checkboxes.forEach(function(cb) {
+                        cb.addEventListener('change', updateSelectionTotals);
+                    });
+
+                    if (selectAll) {
+                        selectAll.addEventListener('change', function() {
+                            checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+                            updateSelectionTotals();
+                        });
+                    }
+
+                    updateSelectionTotals();
+                }
             });
         </script>
-        {% endif %}
     </div>
 </div>
 {% endblock %}
