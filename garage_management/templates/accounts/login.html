@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div class="auth-brand">
+            <div class="brand-icon"><i class="bi bi-wrench-adjustable-circle"></i></div>
+            <h2 class="fw-bold mb-1">GaraManager</h2>
+            <p class="text-muted small">Đăng nhập để tiếp tục</p>
+        </div>
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {{ form.next }}
+            {% for field in form %}
+            {% if field.name != 'next' %}
+            <div class="mb-3">
+                <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}
+                <div class="text-danger small mt-1">
+                    {% for e in field.errors %}<div>{{ e }}</div>{% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% endfor %}
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger mb-3">
+                {% for e in form.non_field_errors %}<div><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
+            </div>
+            {% endif %}
+            <button type="submit" class="btn btn-primary w-100 py-2 mt-2" data-loading-text="Đang đăng nhập...">
+                <i class="bi bi-box-arrow-in-right me-2"></i>Đăng nhập
+            </button>
+        </form>
+
+        <hr class="my-3">
+        <p class="text-center text-muted small mb-0">
+            Chưa có tài khoản?
+            <a href="{% url 'accounts:register' %}" class="fw-semibold text-primary">Đăng ký miễn phí</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
