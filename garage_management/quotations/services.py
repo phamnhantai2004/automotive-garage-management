@@ -104,6 +104,70 @@ def remove_quotation_line(*, actor, line_id):
 
 
 @transaction.atomic
+def update_quotation_line(*, actor, line_id, quantity=None, unit_price=None):
+    """Cập nhật số lượng và/hoặc đơn giá của dòng báo giá nháp."""
+    if actor.role not in ("manager", "technician"):
+        raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
+
+    try:
+        line = QuotationLine.objects.select_related("quotation").get(pk=line_id)
+    except QuotationLine.DoesNotExist:
+        raise BusinessError("Không tìm thấy dòng báo giá.", code="NOT_FOUND", status=404)
+
+    if line.quotation.status != Quotation.STATUS_DRAFT:
+        raise BusinessError("Chỉ có thể chỉnh sửa dòng khi báo giá ở trạng thái Nháp.", code="INVALID_STATUS")
+
+    update_fields = []
+    if quantity is not None and str(quantity).strip() != "":
+        qty = int(quantity)
+        if qty <= 0:
+            raise BusinessError("Số lượng phải là số nguyên dương.", code="INVALID_QUANTITY")
+        line.quantity = qty
+        update_fields.append("quantity")
+
+    if unit_price is not None and str(unit_price).strip() != "":
+        price = Decimal(str(unit_price))
+        if price < 0:
+            raise BusinessError("Đơn giá không được âm.", code="INVALID_PRICE")
+        line.unit_price = price
+        update_fields.append("unit_price")
+
+    if update_fields:
+        line.save(update_fields=update_fields)
+    return line
+
+
+# Tương thích ngược với tên cũ
+update_quotation_line_quantity = update_quotation_line
+
+
+@transaction.atomic
+def add_multiple_quotation_lines(*, actor, quotation_id, items_data):
+    """
+    Thêm nhiều dịch vụ / linh kiện vào báo giá nháp cùng lúc.
+    items_data: danh sách dict gồm {'catalog_item_id': id, 'quantity': qty}
+    """
+    if actor.role not in ("manager", "technician"):
+        raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được chỉnh sửa báo giá.", code="FORBIDDEN", status=403)
+
+    created_lines = []
+    for item_info in items_data:
+        cid = item_info.get("catalog_item_id")
+        qty = item_info.get("quantity", 1)
+        price = item_info.get("unit_price")
+        if cid:
+            line = add_quotation_line(
+                actor=actor,
+                quotation_id=quotation_id,
+                catalog_item_id=cid,
+                quantity=qty,
+                unit_price=price,
+            )
+            created_lines.append(line)
+    return created_lines
+
+
+@transaction.atomic
 def send_quotation(*, actor, quotation_id):
     """
     US-12: Gửi báo giá cho khách.

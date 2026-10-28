@@ -100,6 +100,56 @@ def quotation_remove_line_view(request, pk, line_id):
 
 
 @require_staff
+def quotation_update_line_view(request, pk, line_id):
+    """Cập nhật số lượng và/hoặc đơn giá cho dòng báo giá nháp."""
+    from .services import update_quotation_line
+    if request.method == "POST":
+        quantity = request.POST.get("quantity")
+        unit_price = request.POST.get("unit_price")
+        try:
+            update_quotation_line(
+                actor=request.user,
+                line_id=line_id,
+                quantity=quantity,
+                unit_price=unit_price,
+            )
+            messages.success(request, "Đã cập nhật hạng mục báo giá thành công.")
+        except BusinessError as e:
+            messages.error(request, e.message)
+    return redirect("quotations:quotation_detail", pk=pk)
+
+
+@require_staff
+def quotation_add_multiple_lines_view(request, pk):
+    """Thêm nhiều dịch vụ / linh kiện vào báo giá nháp cùng một lúc."""
+    from .services import add_multiple_quotation_lines
+    if request.method == "POST":
+        item_ids = request.POST.getlist("selected_catalog_ids")
+        if not item_ids:
+            messages.warning(request, "Vui lòng chọn ít nhất một dịch vụ hoặc linh kiện.")
+            return redirect("quotations:quotation_detail", pk=pk)
+
+        items_data = []
+        for cid in item_ids:
+            qty = request.POST.get(f"quantity_{cid}", 1)
+            items_data.append({
+                "catalog_item_id": cid,
+                "quantity": int(qty) if str(qty).isdigit() and int(qty) > 0 else 1,
+            })
+
+        try:
+            added = add_multiple_quotation_lines(
+                actor=request.user,
+                quotation_id=pk,
+                items_data=items_data,
+            )
+            messages.success(request, f"Đã thêm thành công {len(added)} hạng mục vào báo giá.")
+        except BusinessError as e:
+            messages.error(request, e.message)
+    return redirect("quotations:quotation_detail", pk=pk)
+
+
+@require_staff
 def quotation_send_view(request, pk):
     from .services import send_quotation
     if request.method == "POST":
