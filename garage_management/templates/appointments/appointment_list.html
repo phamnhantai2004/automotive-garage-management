@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Lịch hẹn{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-calendar-check text-primary me-2"></i>Lịch hẹn</h1>
+    {% if user.role == 'customer' %}
+    <a href="{% url 'appointments:appointment_book' %}" class="btn btn-primary">
+        <i class="bi bi-calendar-plus me-2"></i>Đặt lịch mới
+    </a>
+    {% endif %}
+</div>
+
+<!-- Filter -->
+<div class="card mb-4">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            {% for field in filter_form %}
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">{{ field.label }}</label>
+                {{ field }}
+            </div>
+            {% endfor %}
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+                    <i class="bi bi-funnel me-1"></i>Lọc
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-wrapper">
+    {% if page.object_list %}
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Xe</th>
+                    <th>Khung giờ</th>
+                    <th>Nhu cầu</th>
+                    <th>Trạng thái</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in page.object_list %}
+                <tr>
+                    <td class="text-muted">#{{ a.pk }}</td>
+                    <td class="fw-semibold">{{ a.vehicle.plate_normalized }}</td>
+                    <td>
+                        <div>{{ a.slot.start_at|date:"d/m/Y" }}</div>
+                        <small class="text-muted">{{ a.slot.start_at|date:"H:i" }} – {{ a.slot.end_at|date:"H:i" }}</small>
+                    </td>
+                    <td>{{ a.need|truncatechars:40 }}</td>
+                    <td><span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span></td>
+                    <td>
+                        <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5">
+        <i class="bi bi-calendar-x empty-icon"></i>
+        <h5>Không có lịch hẹn nào</h5>
+        {% if user.role == 'customer' %}
+        <a href="{% url 'appointments:appointment_book' %}" class="btn btn-primary mt-3">Đặt lịch ngay</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

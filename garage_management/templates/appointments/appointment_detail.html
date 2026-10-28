@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết lịch hẹn #{{ appt.pk }}{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+    <a href="{% url 'appointments:appointment_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+    <h1 class="h4 fw-bold mb-0">Lịch hẹn #{{ appt.pk }}</h1>
+    <span class="status-chip status-{{ appt.status|lower }}">{{ appt.get_status_display }}</span>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-info-circle me-2"></i>Thông tin lịch hẹn</div>
+            <div class="card-body">
+                <table class="table table-borderless small mb-0">
+                    <tr><th class="text-white">Xe</th><td class="fw-bold">{{ appt.vehicle.plate_normalized }}</td></tr>
+                    <tr><th class="text-white">Khung giờ</th>
+                        <td>{{ appt.slot.start_at|date:"d/m/Y H:i" }} – {{ appt.slot.end_at|date:"H:i" }}</td></tr>
+                    <tr><th class="text-white">Nhu cầu</th><td>{{ appt.need }}</td></tr>
+                    <tr><th class="text-white">Tạo lúc</th><td>{{ appt.created_at|date:"d/m/Y H:i" }}</td></tr>
+                    {% if appt.cancel_reason %}
+                    <tr><th class="text-white">Lý do hủy</th><td class="text-danger">{{ appt.cancel_reason }}</td></tr>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-gear me-2"></i>Thao tác</div>
+            <div class="card-body d-flex flex-column gap-2">
+                {% if user.role == 'manager' and appt.status == 'PENDING' %}
+                <form method="post" action="{% url 'appointments:appointment_confirm' appt.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success w-100" data-confirm="Xác nhận lịch hẹn này?">
+                        <i class="bi bi-check-circle me-2"></i>Xác nhận
+                    </button>
+                </form>
+                {% endif %}
+                {% if user.role == 'manager' and appt.status == 'CONFIRMED' %}
+                <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ appt.pk }}" class="btn btn-primary w-100 mb-2">
+                    <i class="bi bi-car-front me-2"></i>Tiếp nhận xe vào gara
+                </a>
+                <form method="post" action="{% url 'appointments:appointment_noshow' appt.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-warning w-100" data-confirm="Đánh dấu không đến?">
+                        <i class="bi bi-person-x me-2"></i>Không đến
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if appt.status in 'PENDING,CONFIRMED' %}
+                <a href="{% url 'appointments:appointment_cancel' appt.pk %}" class="btn btn-outline-danger w-100">
+                    <i class="bi bi-x-circle me-2"></i>Hủy lịch
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

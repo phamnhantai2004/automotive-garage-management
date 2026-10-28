@@ -1,0 +1,203 @@
+"""
+appointments/services.py – Business logic cho lịch hẹn.
+Thứ tự khóa: Vehicle → AppointmentSlot → Appointment.
+"""
+
+from django.db import transaction
+from django.utils import timezone
+
+from audit.services import log_event
+from garage_management.api_utils import BusinessError
+
+from .models import Appointment, AppointmentSlot
+
+
+@transaction.atomic
+def book_appointment(*, actor, vehicle, slot_id, need):
+    """
+    US-07: Khách đặt lịch hẹn.
+    - Kiểm tra chủ xe, xe hoạt động, giờ tương lai.
+    - Khóa Vehicle rồi Slot trước kiểm tra lịch trùng.
+    - Tạo Appointment PENDING (chưa chiếm chỗ CONFIRMED).
+    """
+    from customers.models import Vehicle
+
+    # Kiểm tra phạm vi quyền
+    if actor.role == "customer":
+        if not hasattr(actor, "customer_profile") or vehicle.customer_id != actor.customer_profile.id:
+            raise BusinessError("Bạn không phải chủ xe này.", code="FORBIDDEN", status=403)
+
+    if not vehicle.is_active:
+        raise BusinessError("Xe đã ngừng sử dụng.", code="VEHICLE_INACTIVE")
+
+    # Lấy slot và khóa
+    try:
+        slot = AppointmentSlot.objects.select_for_update().get(pk=slot_id)
+    except AppointmentSlot.DoesNotExist:
+        raise BusinessError("Khung giờ không tồn tại.", code="NOT_FOUND", status=404)
+
+    if slot.start_at <= timezone.now():
+        raise BusinessError("Khung giờ đã qua.", code="SLOT_PAST")
+
+    if not slot.is_open:
+        raise BusinessError("Khung giờ này không còn nhận lịch.", code="SLOT_CLOSED")
+
+    # Khóa vehicle để kiểm tra lịch trùng
+    vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+
+    # Kiểm tra cùng xe đã có lịch PENDING/CONFIRMED ở slot này
+    existing = Appointment.objects.filter(
+        vehicle=vehicle,
+        slot=slot,
+        status__in=[Appointment.STATUS_PENDING, Appointment.STATUS_CONFIRMED],
+    ).exists()
+    if existing:
+        raise BusinessError(
+            "Xe này đã có lịch hẹn ở khung giờ được chọn.",
+            code="DUPLICATE_APPOINTMENT",
+        )
+
+    appointment = Appointment.objects.create(
+        vehicle=vehicle,
+        slot=slot,
+        need=need,
+        status=Appointment.STATUS_PENDING,
+        created_by=actor,
+    )
+
+    log_event(
+        actor=actor,
+        action="APPOINTMENT_BOOKED",
+        appointment=appointment,
+        after_state=Appointment.STATUS_PENDING,
+        details={"slot_id": slot.pk, "vehicle_plate": vehicle.plate_normalized},
+    )
+
+    return appointment
+
+
+@transaction.atomic
+def confirm_appointment(*, actor, appointment_id):
+    """
+    US-08: Manager xác nhận lịch hẹn.
+    Khóa Vehicle → Slot → Appointment; đếm CONFIRMED+RECEIVED rồi xác nhận.
+    """
+    if actor.role != "manager":
+        raise BusinessError("Chỉ quản lý mới có thể xác nhận.", code="FORBIDDEN", status=403)
+
+    try:
+        appt = Appointment.objects.select_related("vehicle", "slot").get(pk=appointment_id)
+    except Appointment.DoesNotExist:
+        raise BusinessError("Không tìm thấy lịch hẹn.", code="NOT_FOUND", status=404)
+
+    if appt.status != Appointment.STATUS_PENDING:
+        raise BusinessError("Chỉ xác nhận lịch ở trạng thái Chờ xác nhận.", code="INVALID_STATUS")
+
+    # Khóa theo thứ tự Vehicle → Slot → Appointment
+    from customers.models import Vehicle
+    vehicle = Vehicle.objects.select_for_update().get(pk=appt.vehicle_id)
+    slot = AppointmentSlot.objects.select_for_update().get(pk=appt.slot_id)
+    appt = Appointment.objects.select_for_update().get(pk=appointment_id)
+
+    # Đếm CONFIRMED + RECEIVED
+    confirmed_count = Appointment.objects.filter(
+        slot=slot,
+        status__in=[Appointment.STATUS_CONFIRMED, Appointment.STATUS_RECEIVED],
+    ).count()
+
+    if confirmed_count >= slot.capacity:
+        raise BusinessError(
+            f"Khung giờ đã đủ sức chứa ({slot.capacity}).",
+            code="SLOT_FULL",
+            status=409,
+        )
+
+    appt.status = Appointment.STATUS_CONFIRMED
+    appt.save(update_fields=["status", "updated_at"])
+
+    log_event(
+        actor=actor,
+        action="APPOINTMENT_CONFIRMED",
+        appointment=appt,
+        before_state=Appointment.STATUS_PENDING,
+        after_state=Appointment.STATUS_CONFIRMED,
+    )
+
+    return appt
+
+
+@transaction.atomic
+def cancel_appointment(*, actor, appointment_id, reason):
+    """
+    US-09: Hủy lịch hẹn.
+    - Khách: chỉ hủy lịch của chính mình, trước giờ hẹn.
+    - Manager: theo quy tắc, reason bắt buộc.
+    - Lịch đã RECEIVED không hủy được.
+    """
+    if not reason or not reason.strip():
+        raise BusinessError("Lý do hủy là bắt buộc.", code="REASON_REQUIRED")
+
+    try:
+        appt = Appointment.objects.select_related("vehicle", "slot").get(pk=appointment_id)
+    except Appointment.DoesNotExist:
+        raise BusinessError("Không tìm thấy lịch hẹn.", code="NOT_FOUND", status=404)
+
+    if appt.status == Appointment.STATUS_RECEIVED:
+        raise BusinessError("Không thể hủy lịch đã tiếp nhận.", code="ALREADY_RECEIVED")
+
+    if appt.status in (Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW):
+        raise BusinessError("Lịch hẹn đã kết thúc.", code="INVALID_STATUS")
+
+    if actor.role == "customer":
+        if not hasattr(actor, "customer_profile") or appt.vehicle.customer_id != actor.customer_profile.id:
+            raise BusinessError("Bạn không có quyền hủy lịch này.", code="FORBIDDEN", status=403)
+        if appt.slot.start_at <= timezone.now():
+            raise BusinessError("Không thể hủy lịch sau giờ hẹn.", code="TOO_LATE")
+
+    appt.status = Appointment.STATUS_CANCELLED
+    appt.cancel_reason = reason.strip()
+    appt.save(update_fields=["status", "cancel_reason", "updated_at"])
+
+    log_event(
+        actor=actor,
+        action="APPOINTMENT_CANCELLED",
+        appointment=appt,
+        before_state=Appointment.STATUS_CONFIRMED,
+        after_state=Appointment.STATUS_CANCELLED,
+        details={"reason": reason},
+    )
+
+    return appt
+
+
+@transaction.atomic
+def mark_no_show(*, actor, appointment_id):
+    """
+    US-08: Manager đánh dấu không đến - chỉ sau giờ hẹn, chưa tiếp nhận.
+    """
+    if actor.role != "manager":
+        raise BusinessError("Chỉ quản lý mới có thể đánh dấu.", code="FORBIDDEN", status=403)
+
+    try:
+        appt = Appointment.objects.get(pk=appointment_id)
+    except Appointment.DoesNotExist:
+        raise BusinessError("Không tìm thấy lịch hẹn.", code="NOT_FOUND", status=404)
+
+    if appt.status != Appointment.STATUS_CONFIRMED:
+        raise BusinessError("Chỉ đánh dấu không đến cho lịch đã xác nhận.", code="INVALID_STATUS")
+
+    if appt.slot.start_at > timezone.now():
+        raise BusinessError("Chưa đến giờ hẹn.", code="TOO_EARLY")
+
+    appt.status = Appointment.STATUS_NO_SHOW
+    appt.save(update_fields=["status", "updated_at"])
+
+    log_event(
+        actor=actor,
+        action="APPOINTMENT_NO_SHOW",
+        appointment=appt,
+        before_state=Appointment.STATUS_CONFIRMED,
+        after_state=Appointment.STATUS_NO_SHOW,
+    )
+
+    return appt
