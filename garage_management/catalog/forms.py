@@ -1,0 +1,37 @@
+"""
+catalog/forms.py – Forms cho quản lý danh mục (US-06).
+"""
+
+from django import forms
+
+from .models import CatalogItem
+
+
+class CatalogItemForm(forms.ModelForm):
+    """Form thêm / sửa danh mục dịch vụ hoặc phụ tùng."""
+
+    class Meta:
+        model = CatalogItem
+        fields = ["code", "kind", "name", "unit", "reference_price", "is_active"]
+        widgets = {
+            "code": forms.TextInput(attrs={"class": "form-control", "placeholder": "SVC-001"}),
+            "kind": forms.Select(attrs={"class": "form-select"}),
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "unit": forms.TextInput(attrs={"class": "form-control", "placeholder": "lần / cái / bộ"}),
+            "reference_price": forms.NumberInput(attrs={"class": "form-control", "min": 0, "step": 1000}),
+            "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+        labels = {
+            "code": "Mã danh mục",
+            "kind": "Loại",
+            "name": "Tên",
+            "unit": "Đơn vị tính",
+            "reference_price": "Giá tham khảo (VND)",
+            "is_active": "Đang sử dụng",
+        }
+
+    def clean_reference_price(self):
+        price = self.cleaned_data.get("reference_price")
+        if price is not None and price < 0:
+            raise forms.ValidationError("Giá không được âm.")
+        return price
