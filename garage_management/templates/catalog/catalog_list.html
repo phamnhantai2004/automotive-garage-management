@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Danh mục dịch vụ & phụ tùng{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-grid text-primary me-2"></i>Danh mục</h1>
+    {% if user.role == 'manager' %}
+    <a href="{% url 'catalog:catalog_create' %}" class="btn btn-primary">
+        <i class="bi bi-plus-circle me-2"></i>Thêm mới
+    </a>
+    {% endif %}
+</div>
+
+<!-- Filter -->
+<div class="card mb-4">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Loại</label>
+                <select name="kind" class="form-select form-select-sm">
+                    <option value="" {% if not kind_filter %}selected{% endif %}>Tất cả</option>
+                    <option value="SERVICE" {% if kind_filter == 'SERVICE' %}selected{% endif %}>Dịch vụ</option>
+                    <option value="PART" {% if kind_filter == 'PART' %}selected{% endif %}>Phụ tùng</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Trạng thái</label>
+                <select name="active" class="form-select form-select-sm">
+                    <option value="1" {% if active_filter == '1' %}selected{% endif %}>Đang sử dụng</option>
+                    <option value="0" {% if active_filter == '0' %}selected{% endif %}>Tất cả</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-wrapper">
+    {% if page.object_list %}
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead>
+                <tr><th>Mã</th><th>Loại</th><th>Tên</th><th>Đơn vị</th><th>Giá tham khảo</th><th>Trạng thái</th>
+                {% if user.role == 'manager' %}<th></th>{% endif %}</tr>
+            </thead>
+            <tbody>
+                {% for item in page.object_list %}
+                <tr>
+                    <td><code>{{ item.code }}</code></td>
+                    <td>
+                        <span class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">
+                            {{ item.get_kind_display }}
+                        </span>
+                    </td>
+                    <td class="fw-semibold">{{ item.name }}</td>
+                    <td>{{ item.unit }}</td>
+                    <td class="fw-bold text-primary">{{ item.reference_price|floatformat:0 }} ₫</td>
+                    <td>
+                        {% if item.is_active %}
+                        <span class="badge bg-success-subtle text-success">Đang dùng</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Ngừng dùng</span>
+                        {% endif %}
+                    </td>
+                    {% if user.role == 'manager' %}
+                    <td>
+                        <a href="{% url 'catalog:catalog_update' item.pk %}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-pencil"></i>
+                        </a>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5">
+        <i class="bi bi-grid empty-icon"></i>
+        <h5>Chưa có mục nào</h5>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
