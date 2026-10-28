@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% block title %}Báo giá{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+    <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+    <h1 class="h4 fw-bold mb-0">Báo giá – {{ order.code }}</h1>
+    <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-primary btn-sm ms-auto"><i class="bi bi-plus-circle me-2"></i>Lập báo giá</a>
+</div>
+{% if quotations %}
+{% for q in quotations %}
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between">
+        <span><i class="bi bi-file-earmark-text me-2"></i>Báo giá #{{ q.pk }} – {{ q.get_kind_display }}</span>
+        <span class="status-chip" data-status="{{ q.status }}">{{ q.get_status_display }}</span>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+            <thead><tr><th>Tên</th><th>Đơn vị</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
+            <tbody>
+                {% for line in q.lines.all %}
+                <tr>
+                    <td>{{ line.name_snapshot }}</td>
+                    <td>{{ line.unit_snapshot }}</td>
+                    <td>{{ line.quantity }}</td>
+                    <td>{{ line.unit_price|floatformat:0 }} ₫</td>
+                    <td class="fw-bold">{{ line.subtotal|floatformat:0 }} ₫</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="table-light fw-bold">
+                    <td colspan="4" class="text-end">Tổng</td>
+                    <td>{{ q.total|floatformat:0 }} ₫</td>
+                </tr>
+            </tfoot>
+        </table>
+        <div class="p-3 d-flex gap-2">
+            {% if q.status == 'DRAFT' %}
+            <form method="post" action="{% url 'quotations:quotation_send' q.pk %}">{% csrf_token %}
+                <button class="btn btn-primary btn-sm">Gửi cho khách</button></form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state card p-5"><i class="bi bi-file-earmark empty-icon"></i><h5>Chưa có báo giá</h5></div>
+{% endif %}
+{% endblock %}
