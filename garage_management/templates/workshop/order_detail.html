@@ -1,0 +1,438 @@
+{% extends "base.html" %}
+{% block title %}Phiếu sửa chữa {{ order.code }} – {{ order.vehicle.plate_normalized }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex align-items-center gap-2">
+        {% if user.role == 'customer' %}
+        <a href="{% url 'customers:vehicle_detail' order.vehicle_id %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Xe của tôi</a>
+        {% else %}
+        <a href="{% url 'workshop:order_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Danh sách phiếu</a>
+        {% endif %}
+        <h1 class="h4 fw-bold mb-0">Phiếu {{ order.code }}</h1>
+        <span class="status-chip status-{{ order.status|lower }}">{{ order.get_status_display }}</span>
+    </div>
+
+    <div class="d-flex gap-2">
+        {% if can_cancel %}
+        <a href="{% url 'workshop:order_cancel' order.pk %}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-x-circle me-1"></i> Hủy phiếu (US-23)
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Cột trái: Thông tin phiếu, Tài chính & Thao tác quản lý -->
+    <div class="col-lg-4">
+        <!-- Thông tin tiếp nhận -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-dark text-white fw-semibold"><i class="bi bi-info-circle me-2"></i>Thông tin tiếp nhận</div>
+            <div class="card-body">
+                <table class="table table-borderless small mb-0">
+                    <tr><th class="text-white" style="width: 38%;">Biển số xe:</th><td class="fw-bold">{{ order.vehicle.plate_normalized }} ({{ order.vehicle.brand }} {{ order.vehicle.model }})</td></tr>
+                    <tr><th class="text-white">Khách hàng:</th><td>{{ order.customer.full_name }} ({{ order.customer.phone }})</td></tr>
+                    <tr><th class="text-white">Số km lúc nhận:</th><td>{{ order.received_odometer|floatformat:0 }} km</td></tr>
+                    <tr><th class="text-white">Thời điểm nhận:</th><td>{{ order.received_at|date:"d/m/Y H:i" }}</td></tr>
+                    <tr><th class="text-white">Yêu cầu của khách:</th><td>{{ order.request }}</td></tr>
+                    <tr><th class="text-white">Tình trạng ban đầu:</th><td>{{ order.initial_condition }}</td></tr>
+                    {% if order.cancel_reason %}
+                    <tr><th class="text-white">Lý do hủy:</th><td class="text-danger fw-bold">{{ order.cancel_reason }}</td></tr>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+
+        <!-- Tóm tắt tài chính -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-light fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-cash-coin me-2"></i>Chi phí & Thanh toán</span>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted small">Tổng phải thu (báo giá duyệt):</span>
+                    <span class="fw-bold">{{ total_due|floatformat:0 }} ₫</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted small">Đã thanh toán:</span>
+                    <span class="text-success fw-bold">{{ total_paid|floatformat:0 }} ₫</span>
+                </div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Còn lại:</span>
+                    <span class="fs-5 fw-bold {% if remaining_balance > 0 %}text-danger{% else %}text-success{% endif %}">
+                        {{ remaining_balance|floatformat:0 }} ₫
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kỹ thuật viên phụ trách phiếu -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-light fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-people me-2"></i>Kỹ thuật viên phụ trách</span>
+                {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#assignAllModal">
+                    <i class="bi bi-person-plus me-1"></i> Phân công KTV
+                </button>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% with techs=order.current_technicians %}
+                {% if techs %}
+                    <ul class="list-unstyled mb-0">
+                    {% for tech in techs %}
+                        <li class="d-flex align-items-center justify-content-between py-1 {% if not forloop.last %}border-bottom{% endif %}">
+                            <div>
+                                <i class="bi bi-person-badge text-primary me-2"></i>
+                                <strong>{{ tech.full_name }}</strong>
+                                <small class="text-muted d-block ps-4">{{ tech.phone|default:tech.email }}</small>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Đang phụ trách</span>
+                        </li>
+                    {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="text-muted small">
+                        <i class="bi bi-exclamation-circle me-1 text-warning"></i> Phiếu chưa có KTV phụ trách.
+                        {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+                        <div class="mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary w-100" data-bs-toggle="modal" data-bs-target="#assignAllModal">
+                                <i class="bi bi-person-check me-1"></i> Phân công kỹ thuật viên ngay
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                {% endwith %}
+            </div>
+        </div>
+
+        <!-- Thao tác nghiệp vụ (Dành cho Quản lý) -->
+        {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+        <div class="card shadow-sm border-primary mb-3">
+            <div class="card-header bg-primary text-white fw-semibold"><i class="bi bi-gear-fill me-2"></i>Tiến trình tiếp theo</div>
+            <div class="card-body d-flex flex-column gap-2">
+                {% if order.status == 'WAITING_APPROVAL' or order.status == 'RECEIVED' or order.status == 'INSPECTING' %}
+                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-file-earmark-plus me-1"></i> Lập báo giá gốc (US-12)
+                </a>
+                {% endif %}
+
+                {% if order.status == 'REPAIRING' %}
+                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-outline-warning btn-sm">
+                    <i class="bi bi-plus-circle me-1"></i> Lập báo giá phát sinh (US-16)
+                </a>
+                {% endif %}
+
+                {% if order.status == 'AWAITING_CHECK' %}
+                <a href="{% url 'workshop:order_completion_check' order.pk %}" class="btn btn-success btn-sm">
+                    <i class="bi bi-patch-check me-1"></i> Kiểm tra hoàn tất sửa chữa (US-18)
+                </a>
+                {% endif %}
+
+                {% if order.status == 'READY' and remaining_balance > 0 %}
+                <a href="{% url 'payments:payment_create' order.pk %}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-credit-card me-1"></i> Ghi nhận thanh toán (US-19)
+                </a>
+                {% endif %}
+
+                {% if order.status == 'READY' and remaining_balance <= 0 %}
+                <a href="{% url 'payments:handover' order.pk %}" class="btn btn-success btn-sm">
+                    <i class="bi bi-key-fill me-1"></i> Bàn giao xe cho khách (US-20)
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Cột phải: Danh sách công việc, Báo giá, Kiểm tra và Thanh toán -->
+    <div class="col-lg-8">
+        <!-- Danh sách công việc -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-list-task me-2"></i>Các hạng mục công việc (Work Tasks)</span>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-secondary">{{ tasks.count }} việc</span>
+                    {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' and tasks %}
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" data-bs-toggle="modal" data-bs-target="#assignAllModal" title="Phân công KTV cho tất cả việc chưa xong">
+                        <i class="bi bi-person-plus me-1"></i> Phân công toàn bộ
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if tasks %}
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Loại</th>
+                                <th>Mô tả</th>
+                                <th>KTV phụ trách</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for task in tasks %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+                                <td>
+                                    <span class="badge {% if task.kind == 'INSPECTION' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                        {{ task.get_kind_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">{{ task.description }}</div>
+                                    {% if task.result %}<small class="text-muted d-block">KQ: {{ task.result|truncatechars:35 }}</small>{% endif %}
+                                </td>
+                                <td>
+                                    {% if task.current_assignment %}
+                                    <span class="badge bg-light text-dark border">
+                                        <i class="bi bi-person me-1 text-primary"></i>{{ task.current_assignment.technician.full_name }}
+                                    </span>
+                                    {% else %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                        <i class="bi bi-clock me-1"></i>Chưa phân công
+                                    </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="status-chip" data-status="{{ task.status }}">{{ task.get_status_display }}</span>
+                                </td>
+                                <td class="text-end">
+                                    <div class="btn-group btn-group-sm">
+                                        <a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-outline-secondary" title="Xem chi tiết">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+
+                                        {% if user.role == 'manager' and task.status != 'DONE' and task.status != 'CANCELLED' %}
+                                        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignModal{{ task.pk }}" title="Phân công / Đổi KTV">
+                                            <i class="bi bi-person-gear"></i>
+                                        </button>
+                                        {% endif %}
+
+                                        {% if task.kind == 'INSPECTION' and task.status != 'DONE' and task.status != 'CANCELLED' %}
+                                        <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-outline-success" title="Ghi kết quả kiểm tra">
+                                            <i class="bi bi-pencil-square"></i>
+                                        </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state p-4 text-center text-muted">
+                    <i class="bi bi-list-check fs-2 d-block mb-1"></i>
+                    Chưa có công việc nào.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Danh sách Báo giá -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                <span class="fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Báo giá liên quan</span>
+                {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-plus-circle me-1"></i> Thêm báo giá
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body p-0">
+                {% if quotations %}
+                <div class="table-responsive">
+                    <table class="table mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Loại</th>
+                                <th>Số hạng mục</th>
+                                <th>Tổng tiền</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for quote in quotations %}
+                            <tr>
+                                <td>#{{ quote.pk }}</td>
+                                <td><span class="badge bg-secondary">{{ quote.get_kind_display }}</span></td>
+                                <td>{{ quote.lines.count }} mục</td>
+                                <td class="fw-bold text-primary">{{ quote.total|floatformat:0 }} ₫</td>
+                                <td><span class="status-chip status-{{ quote.status|lower }}">{{ quote.get_status_display }}</span></td>
+                                <td class="text-end">
+                                    <a href="{% url 'quotations:quotation_detail' quote.pk %}" class="btn btn-sm btn-outline-primary">
+                                        Xem <i class="bi bi-arrow-right"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-3 text-muted text-center small">Chưa có báo giá nào được lập.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Lịch sử kiểm tra cuối & Bàn giao -->
+        {% if completion_checks or order.status == 'DELIVERED' %}
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-light fw-semibold"><i class="bi bi-shield-check me-2"></i>Kiểm tra hoàn tất & Bàn giao xe</div>
+            <div class="card-body p-3">
+                {% for check in completion_checks %}
+                <div class="d-flex align-items-center justify-content-between border-bottom pb-2 mb-2">
+                    <div>
+                        <span class="badge {% if check.result == 'PASS' %}bg-success{% else %}bg-danger{% endif %} me-2">{{ check.get_result_display }}</span>
+                        <span class="small">{{ check.notes }}</span>
+                    </div>
+                    <small class="text-muted">{{ check.checked_at|date:"d/m/Y H:i" }} bởi {{ check.checked_by.full_name }}</small>
+                </div>
+                {% endfor %}
+
+                {% if order.handover %}
+                <div class="alert alert-success d-flex justify-content-between align-items-center mb-0 mt-2">
+                    <div>
+                        <strong><i class="bi bi-check-circle-fill me-1"></i>Đã bàn giao xe cho:</strong> {{ order.handover.recipient_name }}
+                        {% if order.handover.notes %}<div class="small text-muted">{{ order.handover.notes }}</div>{% endif %}
+                    </div>
+                    <small class="text-muted">{{ order.handover.delivered_at|date:"d/m/Y H:i" }}</small>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Lịch sử thanh toán -->
+        {% if payments %}
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-light fw-semibold"><i class="bi bi-receipt me-2"></i>Lịch sử thu tiền</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Mã thu</th><th>Số tiền</th><th>Phương thức</th><th>Thời điểm</th><th>Người thu</th></tr></thead>
+                    <tbody>
+                        {% for p in payments %}
+                        <tr>
+                            <td>#{{ p.pk }}</td>
+                            <td class="fw-bold text-success">{{ p.amount|floatformat:0 }} ₫</td>
+                            <td>{{ p.get_method_display }}</td>
+                            <td>{{ p.paid_at|date:"d/m/Y H:i" }}</td>
+                            <td>{{ p.received_by.full_name }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if user.role == 'manager' %}
+<!-- Modal phân công cho toàn bộ phiếu sửa chữa -->
+<div class="modal fade text-start" id="assignAllModal" tabindex="-1" aria-labelledby="assignAllModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" action="{% url 'workshop:assign_task' order.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="task_id" value="all">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title h6 fw-bold" id="assignAllModalLabel">
+                        <i class="bi bi-person-gear me-2 text-primary"></i>Phân công Kỹ thuật viên cho Phiếu {{ order.code }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Chọn kỹ thuật viên để phân công xử lý các công việc trong phiếu sửa chữa (Xe: <strong>{{ order.vehicle.plate_normalized }}</strong>).
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Chọn Kỹ thuật viên <span class="text-danger">*</span>:</label>
+                        <select name="technician_id" class="form-select" required>
+                            <option value="">-- Chọn kỹ thuật viên --</option>
+                            {% for tech in active_technicians %}
+                            <option value="{{ tech.pk }}">{{ tech.full_name }} ({{ tech.phone|default:tech.email }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ghi chú phân công:</label>
+                        <input type="text" name="reason" class="form-control" placeholder="VD: Phân công kiểm tra và xử lý toàn phiếu">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-check-circle me-1"></i> Lưu phân công
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal phân công cho từng Task riêng lẻ (đặt ngoài card để không bị z-index đè) -->
+{% for task in tasks %}
+{% if task.status != 'DONE' and task.status != 'CANCELLED' %}
+<div class="modal fade text-start" id="assignModal{{ task.pk }}" tabindex="-1" aria-labelledby="assignModalLabel{{ task.pk }}" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" action="{% url 'workshop:assign_task' order.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="task_id" value="{{ task.pk }}">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title h6 fw-bold" id="assignModalLabel{{ task.pk }}">
+                        <i class="bi bi-person-gear me-2 text-primary"></i>Phân công KTV – Task #{{ task.pk }} ({{ task.get_kind_display }})
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="p-2 mb-3 bg-light rounded small border">
+                        <div><strong>Hạng mục:</strong> {{ task.description }}</div>
+                        {% if task.current_assignment %}
+                        <div class="text-muted mt-1">
+                            KTV hiện tại: <strong>{{ task.current_assignment.technician.full_name }}</strong>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Chọn Kỹ thuật viên <span class="text-danger">*</span>:</label>
+                        <select name="technician_id" class="form-select" required>
+                            <option value="">-- Chọn kỹ thuật viên --</option>
+                            {% for tech in active_technicians %}
+                            <option value="{{ tech.pk }}" {% if task.current_assignment and task.current_assignment.technician_id == tech.pk %}selected{% endif %}>
+                                {{ tech.full_name }} ({{ tech.phone|default:tech.email }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Lý do phân công / Ghi chú:</label>
+                        <input type="text" name="reason" class="form-control" placeholder="Tùy chọn">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-check-circle me-1"></i> Lưu phân công
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{% endblock %}
+

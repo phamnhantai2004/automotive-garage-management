@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Hủy phiếu sửa chữa {{ order.code }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+            <h1 class="h4 fw-bold mb-0 text-danger"><i class="bi bi-x-circle me-2"></i>Hủy phiếu sửa chữa {{ order.code }}</h1>
+        </div>
+
+        <div class="card shadow-sm border-danger">
+            <div class="card-header bg-danger text-white fw-bold">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>Xác nhận hủy phiếu trước sửa chữa (US-23)
+            </div>
+            <div class="card-body p-4">
+                <div class="alert alert-warning small">
+                    <strong>Lưu ý:</strong>
+                    <ul class="mb-0 ps-3 mt-1">
+                        <li>Phiếu chỉ được hủy khi <strong>chưa bắt đầu công việc sửa chữa</strong> và <strong>chưa phát sinh khoản thu</strong>.</li>
+                        <li>Toàn bộ các công việc đang mở sẽ bị đóng và các báo giá chờ xử lý sẽ bị hủy.</li>
+                        <li>Hồ sơ phiếu và lịch sử kiểm tra sẽ được lưu trữ (không xóa cứng).</li>
+                    </ul>
+                </div>
+
+                <div class="mb-3 p-3 bg-light rounded border">
+                    <div class="small">Xe: <strong>{{ order.vehicle.plate_normalized }}</strong> ({{ order.vehicle.brand }} {{ order.vehicle.model }})</div>
+                    <div class="small">Khách hàng: <strong>{{ order.customer.full_name }}</strong> ({{ order.customer.phone }})</div>
+                    <div class="small">Trạng thái hiện tại: <span class="status-chip status-{{ order.status|lower }}">{{ order.get_status_display }}</span></div>
+                </div>
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">{{ form.cancel_reason.label }} (*):</label>
+                        {{ form.cancel_reason }}
+                        {% if form.cancel_reason.errors %}
+                        <div class="text-danger small mt-1">{{ form.cancel_reason.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-4 form-check">
+                        {{ form.confirm_return_car }}
+                        <label class="form-check-label fw-semibold text-dark" for="{{ form.confirm_return_car.id_for_label }}">
+                            {{ form.confirm_return_car.label }} (*)
+                        </label>
+                        {% if form.confirm_return_car.errors %}
+                        <div class="text-danger small mt-1">{{ form.confirm_return_car.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger mb-3">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                        <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary">Quay lại</a>
+                        <button type="submit" class="btn btn-danger px-4 fw-semibold" data-confirm="Bạn chắc chắn muốn hủy phiếu sửa chữa này? Thao tác không thể hoàn tác.">
+                            <i class="bi bi-x-circle me-1"></i> Xác nhận hủy phiếu
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

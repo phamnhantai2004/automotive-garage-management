@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}Phiếu sửa chữa{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-file-earmark-text text-primary me-2"></i>Phiếu sửa chữa</h1>
+    <a href="{% url 'workshop:receive_vehicle' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-2"></i>Tiếp nhận xe</a>
+</div>
+<div class="table-wrapper">
+    {% if page.object_list %}
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead><tr><th>Mã phiếu</th><th>Xe</th><th>Khách</th><th>Ngày nhận</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+                {% for order in page.object_list %}
+                <tr>
+                    <td><span class="badge bg-dark">{{ order.code }}</span></td>
+                    <td class="fw-semibold">{{ order.vehicle.plate_normalized }}</td>
+                    <td>{{ order.customer.full_name }}</td>
+                    <td>{{ order.received_at|date:"d/m/Y H:i" }}</td>
+                    <td><span class="status-chip status-{{ order.status|lower }}">{{ order.get_status_display }}</span></td>
+                    <td><a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5"><i class="bi bi-file-earmark empty-icon"></i><h5>Chưa có phiếu nào</h5></div>
+    {% endif %}
+</div>
+{% endblock %}
