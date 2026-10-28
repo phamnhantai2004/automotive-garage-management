@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Quản lý lịch hẹn{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-calendar2-week text-primary me-2"></i>Quản lý lịch hẹn</h1>
+</div>
+
+<!-- Filter -->
+<div class="card mb-4">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            {% for field in filter_form %}
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">{{ field.label }}</label>
+                {{ field }}
+            </div>
+            {% endfor %}
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary btn-sm flex-grow-1"><i class="bi bi-funnel me-1"></i>Lọc</button>
+                <a href="{% url 'appointments:appointment_manage' %}" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-wrapper">
+    {% if page.object_list %}
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead>
+                <tr><th>#</th><th>Xe</th><th>Khách</th><th>Khung giờ</th><th>Trạng thái</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for a in page.object_list %}
+                <tr>
+                    <td>#{{ a.pk }}</td>
+                    <td class="fw-semibold">{{ a.vehicle.plate_normalized }}</td>
+                    <td>{{ a.vehicle.customer.full_name }}</td>
+                    <td>{{ a.slot.start_at|date:"d/m H:i" }} – {{ a.slot.end_at|date:"H:i" }}</td>
+                    <td><span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span></td>
+                    <td class="d-flex gap-1">
+                        <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
+                        {% if a.status == 'PENDING' %}
+                        <form method="post" action="{% url 'appointments:appointment_confirm' a.pk %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button class="btn btn-sm btn-success" data-confirm="Xác nhận lịch này?" title="Xác nhận lịch">
+                                <i class="bi bi-check"></i>
+                            </button>
+                        </form>
+                        {% elif a.status == 'CONFIRMED' %}
+                        <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ a.pk }}" class="btn btn-sm btn-primary" title="Tiếp nhận xe vào xưởng">
+                            <i class="bi bi-car-front"></i> Tiếp nhận
+                        </a>
+                        {% endif %}
+                    </td>
+
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state p-5">
+        <i class="bi bi-calendar-x empty-icon"></i>
+        <h5>Không có lịch hẹn nào</h5>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

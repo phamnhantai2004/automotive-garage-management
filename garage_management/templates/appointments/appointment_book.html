@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Đặt lịch hẹn{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'appointments:appointment_book' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+            <div>
+                <h1 class="h4 fw-bold mb-0">Đặt lịch hẹn</h1>
+                <p class="text-muted small mb-0">Xe: {{ vehicle.plate_normalized }} – {{ vehicle.brand }} {{ vehicle.model }}</p>
+            </div>
+        </div>
+        <div class="form-card">
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="vehicle_id" value="{{ vehicle.pk }}">
+                {% for field in form %}
+                <div class="mb-3">
+                    <label class="form-label">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                    {% if field.errors %}
+                    <div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+                {% endif %}
+                <button type="submit" class="btn btn-primary w-100 mt-2" data-loading-text="Đang đặt lịch...">
+                    <i class="bi bi-calendar-check me-2"></i>Xác nhận đặt lịch
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
