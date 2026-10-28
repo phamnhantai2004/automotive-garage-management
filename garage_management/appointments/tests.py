@@ -1,0 +1,149 @@
+"""
+appointments/tests.py – Unit tests cho US-07, US-08, US-09.
+"""
+
+from datetime import timedelta
+from django.test import TestCase
+from django.utils import timezone
+
+from accounts.models import User
+from appointments.models import Appointment, AppointmentSlot
+from appointments.services import book_appointment, confirm_appointment, cancel_appointment
+from customers.models import CustomerProfile, Vehicle
+from garage_management.api_utils import BusinessError
+
+
+class AppointmentTests(TestCase):
+    def setUp(self):
+        # Tạo manager
+        self.manager = User.objects.create_user(
+            email="manager_appt@test.com",
+            full_name="Quản lý Lịch",
+            phone="0901000001",
+            password="Password123@",
+            role=User.ROLE_MANAGER,
+        )
+        # Tạo customer user và profile
+        self.cust_user = User.objects.create_user(
+            email="customer_appt@test.com",
+            full_name="Nguyễn Văn A",
+            phone="0901000002",
+            password="Password123@",
+            role=User.ROLE_CUSTOMER,
+        )
+        self.customer = CustomerProfile.objects.create(
+            user=self.cust_user,
+            full_name="Nguyễn Văn A",
+            phone="0901000002",
+        )
+        # Tạo vehicle
+        self.vehicle = Vehicle.objects.create(
+            customer=self.customer,
+            plate_normalized="51A-12345",
+            brand="Toyota",
+            model="Vios",
+            manufacture_year=2021,
+        )
+        # Tạo slots
+        now = timezone.now()
+        self.future_slot = AppointmentSlot.objects.create(
+            start_at=now + timedelta(days=1),
+            end_at=now + timedelta(days=1, hours=2),
+            capacity=1,
+            is_open=True,
+        )
+        self.past_slot = AppointmentSlot.objects.create(
+            start_at=now - timedelta(days=1),
+            end_at=now - timedelta(days=1, hours=-2),
+            capacity=2,
+            is_open=True,
+        )
+
+    def test_book_appointment_success(self):
+        appt = book_appointment(
+            actor=self.cust_user,
+            vehicle=self.vehicle,
+            slot_id=self.future_slot.pk,
+            need="Thay nhớt định kỳ",
+        )
+        self.assertEqual(appt.status, Appointment.STATUS_PENDING)
+        self.assertEqual(appt.vehicle, self.vehicle)
+        self.assertEqual(appt.slot, self.future_slot)
+
+    def test_book_appointment_past_slot_rejected(self):
+        with self.assertRaises(BusinessError) as cm:
+            book_appointment(
+                actor=self.cust_user,
+                vehicle=self.vehicle,
+                slot_id=self.past_slot.pk,
+                need="Bảo dưỡng",
+            )
+        self.assertEqual(cm.exception.code, "SLOT_PAST")
+
+    def test_book_appointment_duplicate_rejected(self):
+        book_appointment(
+            actor=self.cust_user,
+            vehicle=self.vehicle,
+            slot_id=self.future_slot.pk,
+            need="Thay nhớt",
+        )
+        with self.assertRaises(BusinessError) as cm:
+            book_appointment(
+                actor=self.cust_user,
+                vehicle=self.vehicle,
+                slot_id=self.future_slot.pk,
+                need="Thay nhớt tiếp",
+            )
+        self.assertEqual(cm.exception.code, "DUPLICATE_APPOINTMENT")
+
+    def test_confirm_appointment_success(self):
+        appt = book_appointment(
+            actor=self.cust_user,
+            vehicle=self.vehicle,
+            slot_id=self.future_slot.pk,
+            need="Thay nhớt",
+        )
+        confirmed_appt = confirm_appointment(actor=self.manager, appointment_id=appt.pk)
+        self.assertEqual(confirmed_appt.status, Appointment.STATUS_CONFIRMED)
+
+    def test_confirm_appointment_slot_full_rejected(self):
+        # Slot capacity = 1
+        appt1 = book_appointment(
+            actor=self.cust_user,
+            vehicle=self.vehicle,
+            slot_id=self.future_slot.pk,
+            need="Lần 1",
+        )
+        confirm_appointment(actor=self.manager, appointment_id=appt1.pk)
+
+        # Tạo thêm vehicle 2 cho khách khác
+        v2 = Vehicle.objects.create(
+            customer=self.customer,
+            plate_normalized="51B-99999",
+            brand="Honda",
+            model="City",
+            manufacture_year=2022,
+        )
+        appt2 = book_appointment(
+            actor=self.cust_user,
+            vehicle=v2,
+            slot_id=self.future_slot.pk,
+            need="Lần 2",
+        )
+        with self.assertRaises(BusinessError) as cm:
+            confirm_appointment(actor=self.manager, appointment_id=appt2.pk)
+        self.assertEqual(cm.exception.code, "SLOT_FULL")
+
+    def test_cancel_appointment_requires_reason(self):
+        appt = book_appointment(
+            actor=self.cust_user,
+            vehicle=self.vehicle,
+            slot_id=self.future_slot.pk,
+            need="Thay nhớt",
+        )
+        with self.assertRaises(BusinessError) as cm:
+            cancel_appointment(actor=self.cust_user, appointment_id=appt.pk, reason="   ")
+        self.assertEqual(cm.exception.code, "REASON_REQUIRED")
+
+        cancelled = cancel_appointment(actor=self.cust_user, appointment_id=appt.pk, reason="Bận việc đột xuất")
+        self.assertEqual(cancelled.status, Appointment.STATUS_CANCELLED)

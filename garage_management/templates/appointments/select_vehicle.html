@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Chọn xe để đặt lịch{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <h1 class="h4 fw-bold mb-4"><i class="bi bi-car-front text-primary me-2"></i>Chọn xe để đặt lịch</h1>
+        {% if vehicles %}
+        <div class="row g-3">
+            {% for v in vehicles %}
+            <div class="col-md-6">
+                <a href="{% url 'appointments:appointment_book' %}?vehicle_id={{ v.pk }}" class="card text-decoration-none h-100">
+                    <div class="card-body d-flex align-items-center gap-3">
+                        <div class="bg-primary bg-opacity-10 rounded-3 p-3">
+                            <i class="bi bi-car-front fs-2 text-primary"></i>
+                        </div>
+                        <div>
+                            <div class="fw-bold">{{ v.plate_normalized }}</div>
+                            <div class="text-muted small">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</div>
+                        </div>
+                        <i class="bi bi-chevron-right ms-auto text-muted"></i>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state card p-5">
+            <i class="bi bi-car-front empty-icon"></i>
+            <h5>Chưa có xe nào</h5>
+            <a href="{% url 'customers:vehicle_create' %}" class="btn btn-primary mt-3">Thêm xe ngay</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

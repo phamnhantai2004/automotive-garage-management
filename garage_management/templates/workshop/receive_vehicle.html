@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}Tiếp nhận xe – GaraManager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'workshop:order_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+            <h1 class="h4 fw-bold mb-0"><i class="bi bi-car-front text-primary me-2"></i>Tiếp nhận xe vào gara</h1>
+        </div>
+
+        {% if selected_appt %}
+        <div class="alert alert-info d-flex align-items-center justify-content-between mb-4 shadow-sm">
+            <div>
+                <strong><i class="bi bi-calendar-check me-2"></i>Tiếp nhận từ Lịch hẹn #{{ selected_appt.pk }}</strong>
+                <div class="small mt-1">Xe: <strong>{{ selected_appt.vehicle.plate_normalized }}</strong> ({{ selected_appt.vehicle.brand }} {{ selected_appt.vehicle.model }}) – Khách: <strong>{{ selected_appt.vehicle.customer.full_name }}</strong> ({{ selected_appt.vehicle.customer.phone }})</div>
+                <div class="small text-muted">Nhu cầu: {{ selected_appt.need }}</div>
+            </div>
+            <a href="{% url 'workshop:receive_vehicle' %}" class="btn btn-sm btn-outline-secondary">Đổi phương thức</a>
+        </div>
+        {% elif selected_vehicle %}
+        <div class="alert alert-info d-flex align-items-center justify-content-between mb-4 shadow-sm">
+            <div>
+                <strong><i class="bi bi-car-front-fill me-2"></i>Tiếp nhận xe có sẵn</strong>
+                <div class="small mt-1">Xe: <strong>{{ selected_vehicle.plate_normalized }}</strong> ({{ selected_vehicle.brand }} {{ selected_vehicle.model }}) – Chủ xe: <strong>{{ selected_vehicle.customer.full_name }}</strong></div>
+            </div>
+            <a href="{% url 'workshop:receive_vehicle' %}" class="btn btn-sm btn-outline-secondary">Đổi xe</a>
+        </div>
+        {% endif %}
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <form method="post" novalidate id="receiveForm">
+                    {% csrf_token %}
+
+                    {% if not selected_appt and not selected_vehicle %}
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">Chọn hình thức tiếp nhận:</label>
+                        <div class="d-flex gap-3">
+                            {% for radio in form.receive_type %}
+                            <div class="form-check">
+                                {{ radio.tag }}
+                                <label class="form-check-label fw-semibold" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Khu vực chọn lịch hẹn có sẵn -->
+                    <div id="sectionAppointment" class="receive-section mb-4 p-3 bg-light rounded border">
+                        <label class="form-label fw-semibold"><i class="bi bi-calendar-week me-1"></i>Chọn Lịch hẹn đã xác nhận:</label>
+                        {% if confirmed_appointments %}
+                        <select class="form-select form-select-sm" id="apptSelect">
+                            <option value="">-- Chọn lịch hẹn để tiếp nhận --</option>
+                            {% for appt in confirmed_appointments %}
+                            <option value="{{ appt.pk }}" data-need="{{ appt.need }}">
+                                #{{ appt.pk }} - {{ appt.vehicle.plate_normalized }} ({{ appt.vehicle.customer.full_name }}) - {{ appt.slot.start_at|date:"d/m H:i" }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% else %}
+                        <p class="small text-muted mb-0">Hiện không có lịch hẹn nào ở trạng thái Đã xác nhận.</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Khu vực chọn xe đã có -->
+                    <div id="sectionExistingVehicle" class="receive-section mb-4 p-3 bg-light rounded border" style="display:none;">
+                        <label class="form-label fw-semibold"><i class="bi bi-car-front me-1"></i>Chọn xe trong hệ thống:</label>
+                        <select class="form-select form-select-sm" id="vehicleSelect">
+                            <option value="">-- Chọn xe --</option>
+                            {% for veh in existing_vehicles %}
+                            <option value="{{ veh.pk }}">
+                                {{ veh.plate_normalized }} - {{ veh.brand }} {{ veh.model }} ({{ veh.customer.full_name }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Khu vực nhập khách vãng lai mới -->
+                    <div id="sectionNewWalkin" class="receive-section mb-4 p-3 bg-light rounded border" style="display:none;">
+                        <h6 class="fw-bold mb-3 text-primary"><i class="bi bi-person-plus me-1"></i>Thông tin khách vãng lai & Xe mới:</h6>
+                        <div class="row g-2">
+                            <div class="col-md-6 mb-2">
+                                <label class="form-label small fw-semibold">Biển số xe (*):</label>
+                                {{ form.walkin_plate }}
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label class="form-label small fw-semibold">Họ tên khách hàng:</label>
+                                {{ form.walkin_customer_name }}
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label small fw-semibold">Số điện thoại:</label>
+                                {{ form.walkin_customer_phone }}
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <label class="form-label small fw-semibold">Hãng xe:</label>
+                                {{ form.walkin_brand }}
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <label class="form-label small fw-semibold">Dòng xe:</label>
+                                {{ form.walkin_model }}
+                            </div>
+                            <div class="col-md-2 mb-2">
+                                <label class="form-label small fw-semibold">Năm SX:</label>
+                                {{ form.walkin_year }}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {{ form.appointment_id }}
+                    {{ form.vehicle_id }}
+
+                    <h6 class="fw-bold text-secondary mb-3"><i class="bi bi-clipboard2-check me-2"></i>Thông tin kiểm tra ban đầu</h6>
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">{{ form.received_odometer.label }} (*)</label>
+                            {{ form.received_odometer }}
+                            {% if form.received_odometer.errors %}<div class="text-danger small">{{ form.received_odometer.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold">{{ form.initial_condition.label }} (*)</label>
+                            {{ form.initial_condition }}
+                            {% if form.initial_condition.errors %}<div class="text-danger small">{{ form.initial_condition.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">{{ form.request_text.label }} (*)</label>
+                            {{ form.request_text }}
+                            {% if form.request_text.errors %}<div class="text-danger small">{{ form.request_text.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-person-gear text-primary me-1"></i>{{ form.technician_id.label }}
+                            </label>
+                            {{ form.technician_id }}
+                            <div class="form-text small text-muted">
+                                Bạn có thể chọn ngay kỹ thuật viên phụ trách kiểm tra đầu vào, hoặc để trống để phân công sau trong chi tiết phiếu.
+                            </div>
+                            {% if form.technician_id.errors %}<div class="text-danger small">{{ form.technician_id.errors }}</div>{% endif %}
+                        </div>
+                    </div>
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger mt-3">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'workshop:order_list' %}" class="btn btn-outline-secondary">Hủy bỏ</a>
+                        <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                            <i class="bi bi-check-circle me-1"></i> Xác nhận tiếp nhận
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const radios = document.querySelectorAll('input[name="receive_type"]');
+    const secAppt = document.getElementById('sectionAppointment');
+    const secVeh = document.getElementById('sectionExistingVehicle');
+    const secWalkin = document.getElementById('sectionNewWalkin');
+    const hiddenAppt = document.querySelector('input[name="appointment_id"]');
+    const hiddenVeh = document.querySelector('input[name="vehicle_id"]');
+    const apptSelect = document.getElementById('apptSelect');
+    const vehSelect = document.getElementById('vehicleSelect');
+    const requestText = document.querySelector('textarea[name="request_text"]');
+
+    function updateSections() {
+        let val = 'appointment';
+        radios.forEach(r => { if(r.checked) val = r.value; });
+        if(secAppt) secAppt.style.display = (val === 'appointment') ? 'block' : 'none';
+        if(secVeh) secVeh.style.display = (val === 'existing_vehicle') ? 'block' : 'none';
+        if(secWalkin) secWalkin.style.display = (val === 'new_walkin') ? 'block' : 'none';
+    }
+
+    radios.forEach(r => r.addEventListener('change', updateSections));
+
+    if(apptSelect && hiddenAppt) {
+        apptSelect.addEventListener('change', function() {
+            hiddenAppt.value = this.value;
+            const opt = this.options[this.selectedIndex];
+            if(opt && opt.dataset.need && requestText && !requestText.value) {
+                requestText.value = opt.dataset.need;
+            }
+        });
+    }
+
+    if(vehSelect && hiddenVeh) {
+        vehSelect.addEventListener('change', function() {
+            hiddenVeh.value = this.value;
+        });
+    }
+});
+</script>
+{% endblock %}
+

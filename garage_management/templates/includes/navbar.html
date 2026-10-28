@@ -1,0 +1,108 @@
+{% load static %}
+<nav class="navbar navbar-expand-lg navbar-dark sticky-top" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="{% url 'core:home' %}">
+      <i class="bi bi-wrench-adjustable-circle-fill text-warning me-2"></i>GaraManager
+    </a>
+    <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMain">
+      {% if user.is_authenticated %}
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+
+        {% if user.role == 'customer' %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'core:dashboard_customer' %}"><i class="bi bi-house me-1"></i>Tổng quan</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'customers:vehicle_list' %}"><i class="bi bi-car-front me-1"></i>Xe của tôi</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'appointments:appointment_list' %}"><i class="bi bi-calendar-check me-1"></i>Lịch hẹn</a>
+        </li>
+
+        {% elif user.role == 'technician' %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'core:dashboard_technician' %}"><i class="bi bi-tools me-1"></i>Tổng quan</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'workshop:task_list' %}"><i class="bi bi-list-task me-1"></i>Công việc</a>
+        </li>
+
+        {% elif user.role == 'manager' %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'core:dashboard_manager' %}"><i class="bi bi-speedometer2 me-1"></i>Tổng quan</a>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-calendar2-week me-1"></i>Lịch hẹn</a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li><a class="dropdown-item" href="{% url 'appointments:appointment_manage' %}">Quản lý lịch hẹn</a></li>
+          </ul>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-file-earmark-text me-1"></i>Phiếu SC</a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li><a class="dropdown-item" href="{% url 'workshop:order_list' %}">Danh sách phiếu</a></li>
+            <li><a class="dropdown-item" href="{% url 'workshop:receive_vehicle' %}">Tiếp nhận xe</a></li>
+          </ul>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-people me-1"></i>Nhân sự</a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li><a class="dropdown-item" href="{% url 'accounts:technician_list' %}">Kỹ thuật viên</a></li>
+          </ul>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-grid me-1"></i>Danh mục</a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li><a class="dropdown-item" href="{% url 'catalog:catalog_list' %}">Dịch vụ & Phụ tùng</a></li>
+            <li><a class="dropdown-item" href="{% url 'catalog:catalog_create' %}">Thêm mới</a></li>
+          </ul>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'reports:dashboard' %}"><i class="bi bi-graph-up-arrow me-1"></i>Báo cáo</a>
+        </li>
+        {% endif %}
+      </ul>
+
+      <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+        {% if user.role == 'manager' and user.is_staff %}
+        <li class="nav-item">
+          <a class="nav-link" href="/admin/" target="_blank"><i class="bi bi-shield-lock me-1"></i>Admin</a>
+        </li>
+        {% endif %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+            <span class="badge rounded-pill {% if user.role == 'manager' %}bg-warning text-dark{% elif user.role == 'technician' %}bg-info text-dark{% else %}bg-success{% endif %}">
+              {{ user.role|title }}
+            </span>
+            <span class="d-none d-lg-inline">{{ user.full_name|truncatechars:20 }}</span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
+            <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person me-2"></i>Hồ sơ</a></li>
+            <li><a class="dropdown-item" href="{% url 'accounts:change_password' %}"><i class="bi bi-key me-2"></i>Đổi mật khẩu</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <form method="post" action="{% url 'accounts:logout' %}">
+                {% csrf_token %}
+                <button class="dropdown-item text-danger" type="submit"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</button>
+              </form>
+            </li>
+          </ul>
+        </li>
+      </ul>
+
+      {% else %}
+      <ul class="navbar-nav ms-auto gap-2">
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'accounts:login' %}"><i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập</a>
+        </li>
+        <li class="nav-item">
+          <a class="btn btn-warning btn-sm fw-semibold" href="{% url 'accounts:register' %}">Đăng ký</a>
+        </li>
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+</nav>
