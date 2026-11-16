@@ -68,3 +68,18 @@ class Vehicle(models.Model):
     def normalize_plate(raw_plate: str) -> str:
         """Remove separators, uppercase."""
         return "".join(raw_plate.split()).replace("-", "").replace(".", "").upper()
+
+    @property
+    def active_repair_order(self):
+        """Trả về phiếu sửa chữa đang mở tại gara (nếu xe đang ở xưởng)."""
+        return (
+            self.repair_orders
+            .exclude(status__in=["DELIVERED", "CANCELLED"])
+            .order_by("-received_at")
+            .first()
+        )
+
+    @property
+    def is_in_workshop(self):
+        """True nếu xe hiện đang sửa chữa/tiếp nhận tại gara (chưa bàn giao hoặc hủy)."""
+        return self.active_repair_order is not None

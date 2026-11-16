@@ -66,7 +66,7 @@ def _get_vehicle_for_actor(actor, vehicle_id):
     except Vehicle.DoesNotExist:
         raise BusinessError("Không tìm thấy xe.", code="NOT_FOUND", status=404)
 
-    if actor.role == "manager":
+    if actor.role == "manager" or getattr(actor, "is_superuser", False):
         return vehicle
 
     # Customer chỉ thao tác xe của mình
@@ -74,3 +74,49 @@ def _get_vehicle_for_actor(actor, vehicle_id):
         raise BusinessError("Bạn không có quyền thao tác xe này.", code="FORBIDDEN", status=403)
 
     return vehicle
+
+
+@transaction.atomic
+def update_customer_profile(*, actor, customer_id, full_name, phone, address="", is_active=True):
+    """
+    Cập nhật thông tin hồ sơ khách hàng.
+    Quy tắc phân quyền:
+    - Quản lý (manager) và Admin đều xem/quản lý danh sách khách hàng.
+    - CHỈ Admin (actor.is_superuser == True) mới có quyền thay đổi thông tin khách hàng.
+    """
+    if not getattr(actor, "is_superuser", False):
+        raise BusinessError(
+            "Chỉ Admin mới có quyền thay đổi thông tin khách hàng.",
+            code="FORBIDDEN",
+            status=403,
+        )
+
+    try:
+        profile = CustomerProfile.objects.select_related("user").select_for_update().get(pk=customer_id)
+    except CustomerProfile.DoesNotExist:
+        raise BusinessError("Không tìm thấy hồ sơ khách hàng.", code="NOT_FOUND", status=404)
+
+    full_name = full_name.strip()
+    phone = phone.strip()
+    address = (address or "").strip()
+
+    if not full_name:
+        raise BusinessError("Họ và tên khách hàng không được để trống.", code="INVALID_NAME")
+    if not phone:
+        raise BusinessError("Số điện thoại không được để trống.", code="INVALID_PHONE")
+
+    profile.full_name = full_name
+    profile.phone = phone
+    profile.address = address
+    profile.is_active = bool(is_active)
+    profile.save(update_fields=["full_name", "phone", "address", "is_active"])
+
+    # Đồng bộ với tài khoản User liên kết (nếu có)
+    if profile.user_id:
+        user = profile.user
+        user.full_name = full_name
+        user.phone = phone
+        user.is_active = bool(is_active)
+        user.save(update_fields=["full_name", "phone", "is_active"])
+
+    return profile

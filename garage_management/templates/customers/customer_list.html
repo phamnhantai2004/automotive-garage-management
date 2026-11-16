@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Quản lý khách hàng{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">
+            <i class="bi bi-person-lines-fill text-primary me-2"></i>Quản lý thông tin khách hàng
+        </h1>
+        <p class="text-muted small mb-0">
+            {% if can_edit_customer %}
+            <span class="badge bg-danger me-1"><i class="bi bi-shield-lock-fill me-1"></i>Quyền Admin</span>
+            Bạn có toàn quyền xem và thay đổi thông tin khách hàng.
+            {% else %}
+            <span class="badge bg-warning text-dark me-1"><i class="bi bi-eye-fill me-1"></i>Quyền Quản lý</span>
+            Bạn có quyền xem, tra cứu thông tin và lịch sử khách hàng (chỉ Admin mới có quyền chỉnh sửa).
+            {% endif %}
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'customers:vehicle_list' %}" class="btn btn-outline-primary">
+            <i class="bi bi-car-front me-1"></i>Danh sách phương tiện
+        </a>
+        <a href="{% url 'workshop:receive_vehicle' %}" class="btn btn-primary">
+            <i class="bi bi-plus-circle me-1"></i>Tiếp nhận xe
+        </a>
+    </div>
+</div>
+
+<!-- KPI Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="stat-card stat-primary shadow-sm">
+            <i class="bi bi-people stat-icon"></i>
+            <div class="stat-value">{{ total_customers }}</div>
+            <div class="stat-label">Tổng số khách hàng</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card stat-success shadow-sm">
+            <i class="bi bi-check-circle stat-icon"></i>
+            <div class="stat-value">{{ active_customers }}</div>
+            <div class="stat-label">Đang hoạt động</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card stat-info shadow-sm">
+            <i class="bi bi-person-check stat-icon"></i>
+            <div class="stat-value">{{ registered_customers }}</div>
+            <div class="stat-label">Có tài khoản</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card stat-warning shadow-sm">
+            <i class="bi bi-person-walking stat-icon"></i>
+            <div class="stat-value">{{ walkin_customers }}</div>
+            <div class="stat-label">Khách vãng lai</div>
+        </div>
+    </div>
+</div>
+
+<!-- Bộ lọc & Tìm kiếm -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Tìm kiếm khách hàng</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" value="{{ q }}" class="form-control"
+                           placeholder="Tên, SĐT, email, địa chỉ hoặc biển số xe...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Loại khách hàng</label>
+                <select name="customer_type" class="form-select">
+                    <option value="">-- Tất cả --</option>
+                    <option value="registered" {% if customer_type == 'registered' %}selected{% endif %}>Có tài khoản</option>
+                    <option value="walkin" {% if customer_type == 'walkin' %}selected{% endif %}>Khách vãng lai</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Trạng thái</label>
+                <select name="status" class="form-select">
+                    <option value="">-- Tất cả --</option>
+                    <option value="active" {% if status == 'active' %}selected{% endif %}>Đang hoạt động</option>
+                    <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>Đã khóa</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1">
+                    <i class="bi bi-funnel me-1"></i>Lọc
+                </button>
+                {% if q or status or customer_type %}
+                <a href="{% url 'customers:customer_list' %}" class="btn btn-outline-secondary" title="Xóa bộ lọc">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Bảng danh sách khách hàng -->
+<div class="table-wrapper">
+    {% if page.object_list %}
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Mã KH</th>
+                    <th>Họ và tên</th>
+                    <th>Số điện thoại</th>
+                    <th>Email / Tài khoản</th>
+                    <th>Địa chỉ</th>
+                    <th class="text-center">Số xe</th>
+                    <th class="text-center">Số phiếu SC</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in page.object_list %}
+                <tr>
+                    <td class="text-muted">#{{ c.pk }}</td>
+                    <td>
+                        <a href="{% url 'customers:customer_detail' c.pk %}" class="fw-semibold text-decoration-none">
+                            {{ c.full_name }}
+                        </a>
+                    </td>
+                    <td>
+                        <span class="fw-medium"><i class="bi bi-telephone me-1 text-muted"></i>{{ c.phone }}</span>
+                    </td>
+                    <td>
+                        {% if c.user %}
+                        <div>{{ c.user.email }}</div>
+                        <span class="badge bg-info-subtle text-info small">Thành viên</span>
+                        {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary small">Khách vãng lai</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ c.address|default:"—"|truncatechars:35 }}</td>
+                    <td class="text-center">
+                        <span class="badge bg-dark">{{ c.vehicle_count }}</span>
+                    </td>
+                    <td class="text-center">
+                        <span class="badge bg-primary-subtle text-primary">{{ c.order_count }}</span>
+                    </td>
+                    <td>
+                        {% if c.is_active %}
+                        <span class="status-chip status-confirmed">
+                            <i class="bi bi-circle-fill me-1" style="font-size:.5rem;"></i>Hoạt động
+                        </span>
+                        {% else %}
+                        <span class="status-chip status-cancelled">
+                            <i class="bi bi-circle-fill me-1" style="font-size:.5rem;"></i>Đã khóa
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <a href="{% url 'customers:customer_detail' c.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết">
+                                <i class="bi bi-eye me-1"></i>Chi tiết
+                            </a>
+                            {% if can_edit_customer %}
+                            <a href="{% url 'customers:customer_update' c.pk %}" class="btn btn-sm btn-warning" title="Thay đổi thông tin khách hàng (Admin)">
+                                <i class="bi bi-pencil-square me-1"></i>Sửa
+                            </a>
+                            {% else %}
+                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Chỉ Admin mới có quyền thay đổi thông tin khách hàng">
+                                <i class="bi bi-lock-fill"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page.has_other_pages %}
+    <div class="p-3">
+        {% include "includes/pagination.html" with page_obj=page %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="empty-state p-5 text-center">
+        <i class="bi bi-people empty-icon"></i>
+        <h5>Không tìm thấy khách hàng nào</h5>
+        <p class="text-muted">Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+

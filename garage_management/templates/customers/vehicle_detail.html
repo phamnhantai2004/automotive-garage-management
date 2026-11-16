@@ -5,9 +5,15 @@
 <div class="d-flex align-items-center gap-2 mb-4">
     <a href="{% url 'customers:vehicle_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
     <h1 class="h4 fw-bold mb-0">{{ vehicle.plate_normalized }}</h1>
-    <span class="badge {% if vehicle.is_active %}bg-success{% else %}bg-secondary{% endif %}">
-        {% if vehicle.is_active %}Hoạt động{% else %}Không hoạt động{% endif %}
+    {% if not vehicle.is_active %}
+    <span class="badge bg-secondary">Không hoạt động</span>
+    {% elif vehicle.is_in_workshop %}
+    <span class="badge bg-warning text-dark">
+        <i class="bi bi-tools me-1"></i>Đang sửa tại gara ({{ vehicle.active_repair_order.code }})
     </span>
+    {% else %}
+    <span class="badge bg-success">Hoạt động</span>
+    {% endif %}
 </div>
 
 <div class="row g-4">

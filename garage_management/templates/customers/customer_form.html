@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ action }} thông tin khách hàng{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'customers:customer_detail' customer.pk %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+            <div>
+                <h1 class="h4 fw-bold mb-0">{{ action }} thông tin khách hàng</h1>
+                <small class="text-muted">Chỉ Admin mới được phép thay đổi hồ sơ khách hàng</small>
+            </div>
+        </div>
+
+        <div class="form-card">
+            {% if customer.user %}
+            <div class="alert alert-info small mb-3">
+                <i class="bi bi-info-circle-fill me-2"></i>
+                Hồ sơ này liên kết với tài khoản <strong>{{ customer.user.email }}</strong>. Thay đổi họ tên, số điện thoại hoặc trạng thái hoạt động sẽ đồng bộ với tài khoản đăng nhập.
+            </div>
+            {% endif %}
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% for field in form %}
+                <div class="mb-3">
+                    {% if field.field.widget.input_type == 'checkbox' %}
+                    <div class="form-check">
+                        {{ field }}
+                        <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">
+                            {{ field.label }}
+                        </label>
+                    </div>
+                    {% else %}
+                    <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% endif %}
+                    {% if field.help_text %}
+                    <div class="form-text text-muted small">{{ field.help_text }}</div>
+                    {% endif %}
+                    {% if field.errors %}
+                    <div class="text-danger small mt-1">
+                        {% for e in field.errors %}{{ e }}{% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary px-4" data-loading-text="Đang lưu...">
+                        <i class="bi bi-check-circle me-2"></i>Lưu thay đổi
+                    </button>
+                    <a href="{% url 'customers:customer_detail' customer.pk %}" class="btn btn-outline-secondary px-4">
+                        Hủy
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

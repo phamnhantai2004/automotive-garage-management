@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết khách hàng – {{ customer.full_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'customers:customer_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <h1 class="h4 fw-bold mb-0">{{ customer.full_name }}</h1>
+        <span class="badge {% if customer.is_active %}bg-success{% else %}bg-secondary{% endif %}">
+            {% if customer.is_active %}Đang hoạt động{% else %}Đã khóa{% endif %}
+        </span>
+    </div>
+    <div>
+        {% if can_edit_customer %}
+        <a href="{% url 'customers:customer_update' customer.pk %}" class="btn btn-warning fw-semibold">
+            <i class="bi bi-pencil-square me-1"></i>Thay đổi thông tin (Admin)
+        </a>
+        {% else %}
+        <span class="badge bg-secondary-subtle text-secondary p-2">
+            <i class="bi bi-lock-fill me-1"></i>Chỉ Admin mới có quyền thay đổi thông tin khách hàng
+        </span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Thông tin hồ sơ khách hàng -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-person-vcard me-2"></i>Hồ sơ khách hàng</span>
+                <span class="text-muted small">#{{ customer.pk }}</span>
+            </div>
+            <div class="card-body">
+                <table class="table table-borderless small mb-0">
+                    <tr>
+                        <th class="text-muted" style="width: 38%;">Họ và tên</th>
+                        <td class="fw-bold">{{ customer.full_name }}</td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted">Điện thoại</th>
+                        <td class="fw-semibold">{{ customer.phone }}</td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted">Loại hồ sơ</th>
+                        <td>
+                            {% if customer.user %}
+                            <span class="badge bg-info text-dark">Có tài khoản</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Khách vãng lai</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% if customer.user %}
+                    <tr>
+                        <th class="text-muted">Email đăng nhập</th>
+                        <td>{{ customer.user.email }}</td>
+                    </tr>
+                    <tr>
+                        <th class="text-muted">Ngày đăng ký</th>
+                        <td>{{ customer.user.date_joined|date:"d/m/Y H:i" }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr>
+                        <th class="text-muted">Địa chỉ</th>
+                        <td>{{ customer.address|default:"Chưa cập nhật" }}</td>
+                    </tr>
+                </table>
+
+                {% if can_edit_customer %}
+                <a href="{% url 'customers:customer_update' customer.pk %}" class="btn btn-outline-warning btn-sm w-100 mt-3">
+                    <i class="bi bi-pencil-square me-1"></i>Chỉnh sửa hồ sơ
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Danh sách phương tiện của khách -->
+        <div class="card shadow-sm border-0">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-car-front me-2"></i>Phương tiện sở hữu ({{ vehicles|length }})</span>
+            </div>
+            <div class="card-body p-0">
+                {% if vehicles %}
+                <ul class="list-group list-group-flush">
+                    {% for v in vehicles %}
+                    <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center">
+                        <div>
+                            <a href="{% url 'customers:vehicle_detail' v.pk %}" class="fw-bold text-decoration-none">
+                                {{ v.plate_normalized }}
+                            </a>
+                            <div class="small text-muted">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <a href="{% url 'workshop:receive_vehicle' %}?vehicle_id={{ v.pk }}" class="btn btn-sm btn-outline-primary" title="Tiếp nhận xe này">
+                                <i class="bi bi-box-arrow-in-right"></i>
+                            </a>
+                            <a href="{% url 'customers:vehicle_detail' v.pk %}" class="btn btn-sm btn-outline-secondary" title="Xem xe">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="p-4 text-center text-muted small">
+                    Khách hàng chưa đăng ký phương tiện nào.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Lịch sử sửa chữa & Lịch hẹn -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header">
+                <i class="bi bi-file-earmark-text me-2"></i>Lịch sử phiếu sửa chữa ({{ repair_orders|length }})
+            </div>
+            <div class="card-body p-0">
+                {% if repair_orders %}
+                <div class="table-responsive">
+                    <table class="table mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th>Mã phiếu</th>
+                                <th>Biển số xe</th>
+                                <th>Ngày tiếp nhận</th>
+                                <th>Yêu cầu</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in repair_orders %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'workshop:order_detail' order.pk %}" class="fw-bold text-decoration-none">
+                                        <span class="badge bg-dark">{{ order.code }}</span>
+                                    </a>
+                                </td>
+                                <td class="fw-semibold">{{ order.vehicle.plate_normalized }}</td>
+                                <td>{{ order.received_at|date:"d/m/Y H:i" }}</td>
+                                <td>{{ order.request|truncatechars:35 }}</td>
+                                <td>
+                                    <span class="status-chip status-{{ order.status|lower }}">
+                                        {{ order.get_status_display }}
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-eye"></i> Xem
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state p-4 text-center">
+                    <i class="bi bi-file-earmark empty-icon"></i>
+                    <p class="text-muted mb-0">Khách hàng chưa có phiếu sửa chữa nào.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header">
+                <i class="bi bi-calendar2-week me-2"></i>Lịch hẹn gần đây
+            </div>
+            <div class="card-body p-0">
+                {% if appointments %}
+                <div class="table-responsive">
+                    <table class="table mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Xe</th>
+                                <th>Khung giờ</th>
+                                <th>Nhu cầu</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in appointments %}
+                            <tr>
+                                <td class="text-muted">#{{ a.pk }}</td>
+                                <td class="fw-semibold">{{ a.vehicle.plate_normalized }}</td>
+                                <td>{{ a.slot.start_at|date:"d/m/Y H:i" }}</td>
+                                <td>{{ a.need|truncatechars:35 }}</td>
+                                <td>
+                                    <span class="status-chip status-{{ a.status|lower }}">
+                                        {{ a.get_status_display }}
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-4 text-center text-muted small">
+                    Chưa có lịch hẹn nào.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
