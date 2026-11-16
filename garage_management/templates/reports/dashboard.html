@@ -87,15 +87,15 @@
             <div class="d-flex justify-content-between align-items-start mb-2">
                 <div>
                     <span class="text-muted small fw-semibold text-uppercase">Doanh thu thực thu</span>
-                    <h2 class="h3 fw-bold text-success my-1">{{ revenue.total_revenue|floatformat:0 }} ₫</h2>
+                    <h2 class="h3 fw-bold text-success my-1 price-text">{{ revenue.total_revenue|vnd }} ₫</h2>
                 </div>
                 <div class="stat-widget-icon text-success opacity-75">
                     <i class="bi bi-cash-coin"></i>
                 </div>
             </div>
             <div class="small text-muted border-top pt-2 d-flex justify-content-between">
-                <span><i class="bi bi-cash me-1"></i>Tiền mặt: <strong>{{ revenue.cash_revenue|floatformat:0 }} ₫</strong></span>
-                <span><i class="bi bi-bank me-1"></i>CK: <strong>{{ revenue.transfer_revenue|floatformat:0 }} ₫</strong></span>
+                <span><i class="bi bi-cash me-1"></i>Tiền mặt: <strong class="price-text">{{ revenue.cash_revenue|vnd }} ₫</strong></span>
+                <span><i class="bi bi-bank me-1"></i>CK: <strong class="price-text">{{ revenue.transfer_revenue|vnd }} ₫</strong></span>
             </div>
             <div class="text-end mt-2">
                 <span class="small text-primary fw-semibold">Chi tiết khoản thu <i class="bi bi-arrow-right"></i></span>
@@ -221,7 +221,7 @@
                         <td class="fw-semibold">{{ srv.name_snapshot }}</td>
                         <td>{{ srv.unit_snapshot }}</td>
                         <td class="text-center"><span class="badge bg-primary fs-6">{{ srv.total_qty }}</span></td>
-                        <td class="text-end fw-bold text-success">{{ srv.total_amount|floatformat:0 }} ₫</td>
+                        <td class="text-end"><span class="price-badge price-badge-success">{{ srv.total_amount|vnd }} ₫</span></td>
                     </tr>
                     {% endfor %}
                 </tbody>

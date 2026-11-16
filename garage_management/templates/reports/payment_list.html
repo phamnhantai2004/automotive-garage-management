@@ -35,19 +35,19 @@
     <div class="col-md-4">
         <div class="card border-0 shadow-sm bg-success-subtle text-success p-3">
             <span class="small text-uppercase fw-semibold">Tổng thực thu</span>
-            <span class="fs-4 fw-bold">{{ revenue.total_revenue|floatformat:0 }} ₫</span>
+            <span class="fs-4 fw-bold price-text">{{ revenue.total_revenue|vnd }} ₫</span>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm bg-light p-3">
             <span class="small text-muted text-uppercase fw-semibold">Tiền mặt</span>
-            <span class="fs-4 fw-bold text-dark">{{ revenue.cash_revenue|floatformat:0 }} ₫</span>
+            <span class="fs-4 fw-bold text-dark price-text">{{ revenue.cash_revenue|vnd }} ₫</span>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm bg-light p-3">
             <span class="small text-muted text-uppercase fw-semibold">Chuyển khoản</span>
-            <span class="fs-4 fw-bold text-dark">{{ revenue.transfer_revenue|floatformat:0 }} ₫</span>
+            <span class="fs-4 fw-bold text-dark price-text">{{ revenue.transfer_revenue|vnd }} ₫</span>
         </div>
     </div>
 </div>
@@ -92,7 +92,7 @@
                             </span>
                         </td>
                         <td><small class="text-muted">{{ p.received_by.full_name }}</small></td>
-                        <td class="text-end fw-bold text-success fs-6">{{ p.amount|floatformat:0 }} ₫</td>
+                        <td class="text-end"><span class="price-badge price-badge-success">{{ p.amount|vnd }} ₫</span></td>
                     </tr>
                     {% endfor %}
                 </tbody>
