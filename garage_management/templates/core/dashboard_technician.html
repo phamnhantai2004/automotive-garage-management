@@ -2,38 +2,194 @@
 {% block title %}Dashboard – Kỹ thuật viên{% endblock %}
 
 {% block content %}
-<div class="mb-4">
-    <h1 class="h3 fw-bold mb-1">Công việc của tôi 🔧</h1>
-    <p class="text-muted">Xin chào {{ user.full_name }}</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Công việc của tôi 🔧</h1>
+        <p class="text-muted mb-0">Xin chào, <strong>{{ user.full_name }}</strong> – Quản lý tiến độ và danh mục công việc đã thực hiện</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'workshop:task_list' %}?tab=active" class="btn btn-outline-primary">
+            <i class="bi bi-list-task me-1"></i>Việc đang giao ({{ todo_count|add:in_progress_count }})
+        </a>
+        <a href="{% url 'workshop:task_list' %}?tab=done" class="btn btn-success">
+            <i class="bi bi-check2-all me-1"></i>Danh mục việc đã thực hiện ({{ completed_count }})
+        </a>
+    </div>
 </div>
 
-<div class="card">
-    <div class="card-header"><i class="bi bi-list-task me-2"></i>Việc được giao</div>
+<!-- Thẻ thống kê công việc KTV -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card stat-warning shadow-sm">
+            <i class="bi bi-hourglass-split stat-icon"></i>
+            <div class="stat-value">{{ todo_count }}</div>
+            <div class="stat-label">Chờ thực hiện (TODO)</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card stat-primary shadow-sm">
+            <i class="bi bi-gear-wide-connected stat-icon"></i>
+            <div class="stat-value">{{ in_progress_count }}</div>
+            <div class="stat-label">Đang thực hiện (IN_PROGRESS)</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card stat-success shadow-sm">
+            <i class="bi bi-check2-circle stat-icon"></i>
+            <div class="stat-value">{{ completed_count }}</div>
+            <div class="stat-label">Đã hoàn thành (DONE)</div>
+        </div>
+    </div>
+</div>
+
+<!-- 1. Công việc đang được giao (Chờ & Đang thực hiện) -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold"><i class="bi bi-list-task me-2"></i>Công việc đang được giao (Cần xử lý)</span>
+        <span class="badge bg-light text-dark">{{ my_tasks|length }} việc</span>
+    </div>
     <div class="card-body p-0">
         {% if my_tasks %}
         <div class="table-responsive">
-            <table class="table mb-0">
-                <thead>
+            <table class="table mb-0 align-middle">
+                <thead class="table-light">
                     <tr>
                         <th>Phiếu</th>
-                        <th>Xe</th>
+                        <th>Xe & Khách hàng</th>
                         <th>Loại</th>
-                        <th>Mô tả</th>
+                        <th>Mô tả công việc</th>
                         <th>Trạng thái</th>
-                        <th></th>
+                        <th class="text-end">Thao tác nhanh</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for task in my_tasks %}
                     <tr>
-                        <td><span class="badge bg-dark">{{ task.order.code }}</span></td>
-                        <td class="fw-semibold">{{ task.order.vehicle.plate_normalized }}</td>
-                        <td><span class="badge bg-info">{{ task.get_kind_display }}</span></td>
-                        <td>{{ task.description|truncatechars:40 }}</td>
-                        <td><span class="status-chip" data-status="{{ task.status }}">{{ task.get_status_display }}</span></td>
                         <td>
-                            <a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-sm btn-outline-primary">
-                                <i class="bi bi-arrow-right"></i>
+                            <a href="{% url 'workshop:order_detail' task.order_id %}" class="text-decoration-none">
+                                <span class="badge bg-dark">{{ task.order.code }}</span>
+                            </a>
+                        </td>
+                        <td>
+                            <div class="fw-bold">{{ task.order.vehicle.plate_normalized }}</div>
+                            <small class="text-muted">{{ task.order.vehicle.brand }} {{ task.order.vehicle.model }} • {{ task.order.customer.full_name }}</small>
+                        </td>
+                        <td>
+                            <span class="badge {% if task.kind == 'INSPECTION' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                {{ task.get_kind_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold">{{ task.description }}</div>
+                            {% if task.result %}
+                            <small class="text-muted"><i class="bi bi-journal-text me-1"></i>{{ task.result|truncatechars:50 }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="status-chip status-{{ task.status|lower }}" data-status="{{ task.status }}">
+                                {{ task.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                {% if task.status == 'TODO' %}
+                                    {% if task.kind == 'INSPECTION' %}
+                                    <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-sm btn-primary" title="Ghi kết quả kiểm tra">
+                                        <i class="bi bi-clipboard-check me-1"></i>Ghi kiểm tra
+                                    </a>
+                                    {% endif %}
+                                    <form method="post" action="{% url 'workshop:task_start' task.pk %}" style="display:inline;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Bắt đầu thực hiện">
+                                            <i class="bi bi-play-fill me-1"></i>Bắt đầu
+                                        </button>
+                                    </form>
+                                {% elif task.status == 'IN_PROGRESS' %}
+                                    {% if task.kind == 'INSPECTION' %}
+                                    <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-sm btn-primary">
+                                        <i class="bi bi-clipboard-check me-1"></i>Hoàn tất KT
+                                    </a>
+                                    {% else %}
+                                    <form method="post" action="{% url 'workshop:task_complete' task.pk %}" style="display:inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="result" value="{{ task.result|default:'Đã hoàn thành sửa chữa' }}">
+                                        <input type="hidden" name="next" value="{{ request.path }}">
+                                        <button type="submit" class="btn btn-sm btn-success" data-confirm="Xác nhận hoàn thành công việc này và chuyển vào Danh mục công việc đã thực hiện?">
+                                            <i class="bi bi-check-circle me-1"></i>Hoàn thành
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                {% endif %}
+                                <a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state p-4 text-center">
+            <i class="bi bi-check2-circle empty-icon text-success d-block mb-2" style="font-size: 2.5rem;"></i>
+            <h6 class="fw-bold text-dark mb-1">Không có công việc nào đang chờ xử lý</h6>
+            <p class="text-muted small mb-0">Tất cả công việc được giao cho bạn đều đã hoàn tất.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 2. Danh mục công việc đã thực hiện (Đã hoàn thành) -->
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold"><i class="bi bi-check2-all me-2"></i>Danh mục công việc đã thực hiện (Đã hoàn thành)</span>
+        <a href="{% url 'workshop:task_list' %}?tab=done" class="btn btn-sm btn-light fw-semibold">
+            Xem toàn bộ ({{ completed_count }}) <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+    </div>
+    <div class="card-body p-0">
+        {% if completed_tasks %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Phiếu</th>
+                        <th>Xe & Khách hàng</th>
+                        <th>Loại</th>
+                        <th>Công việc đã thực hiện</th>
+                        <th>Kết quả ghi nhận</th>
+                        <th>Hoàn thành lúc</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in completed_tasks %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'workshop:order_detail' task.order_id %}" class="text-decoration-none">
+                                <span class="badge bg-dark">{{ task.order.code }}</span>
+                            </a>
+                        </td>
+                        <td>
+                            <div class="fw-bold">{{ task.order.vehicle.plate_normalized }}</div>
+                            <small class="text-muted">{{ task.order.vehicle.brand }} {{ task.order.vehicle.model }} • {{ task.order.customer.full_name }}</small>
+                        </td>
+                        <td>
+                            <span class="badge {% if task.kind == 'INSPECTION' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                {{ task.get_kind_display }}
+                            </span>
+                        </td>
+                        <td class="fw-semibold">{{ task.description }}</td>
+                        <td class="small text-muted">{{ task.result|default:"Đã hoàn tất"|truncatechars:45 }}</td>
+                        <td class="small text-nowrap">{{ task.completed_at|date:"d/m/Y H:i"|default:"—" }}</td>
+                        <td>
+                            <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>{{ task.get_status_display }}</span>
+                        </td>
+                        <td class="text-end">
+                            <a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-sm btn-outline-secondary" title="Xem lại chi tiết">
+                                <i class="bi bi-eye"></i>
                             </a>
                         </td>
                     </tr>
@@ -42,10 +198,9 @@
             </table>
         </div>
         {% else %}
-        <div class="empty-state">
-            <i class="bi bi-check2-all empty-icon"></i>
-            <h5>Không có công việc nào</h5>
-            <p class="text-muted">Bạn chưa được phân công công việc nào.</p>
+        <div class="p-4 text-center text-muted small">
+            <i class="bi bi-journal-check fs-2 d-block mb-2 opacity-50"></i>
+            Chưa có công việc nào trong danh mục đã thực hiện. Khi bạn hoàn thành một công việc, công việc đó sẽ được lưu tại đây.
         </div>
         {% endif %}
     </div>

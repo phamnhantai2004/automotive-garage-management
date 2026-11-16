@@ -15,7 +15,7 @@
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <!-- Custom CSS -->
-    <link href="{% static 'css/main.css' %}" rel="stylesheet">
+    <link href="{% static 'css/main.css' %}?v=20261112a" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -48,10 +48,48 @@
         </div>
     </footer>
 
+    <!-- Màn hình phụ xác nhận (Global Confirmation Modal) -->
+    <div class="modal fade" id="appConfirmModal" tabindex="-1" aria-labelledby="appConfirmModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+                <div class="modal-header text-white py-3 px-4 bg-primary" id="appConfirmModalHeader">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-shield-check fs-4" id="appConfirmModalHeaderIcon"></i>
+                        <h5 class="modal-title fw-bold mb-0" id="appConfirmModalTitle">Xác nhận thực hiện</h5>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="rounded-circle p-3 d-flex align-items-center justify-content-center flex-shrink-0 bg-primary bg-opacity-10 text-primary"
+                             id="appConfirmBodyIconWrap" style="width: 56px; height: 56px;">
+                            <i class="bi bi-question-circle-fill fs-2" id="appConfirmBodyIcon"></i>
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="fw-bold text-dark fs-6 mb-2" id="appConfirmMessage">
+                                Bạn có chắc chắn muốn thực hiện thao tác này?
+                            </div>
+                            <div class="p-3 rounded-3 bg-light border small text-secondary d-none" id="appConfirmDetailBox">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light px-4 py-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary px-4 fw-semibold" data-bs-dismiss="modal">
+                        <i class="bi bi-arrow-left me-1"></i>Quay lại
+                    </button>
+                    <button type="button" class="btn btn-primary px-4 fw-bold shadow-sm" id="appConfirmSubmitBtn">
+                        <i class="bi bi-check2-circle me-1"></i>Đồng ý xác nhận
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <!-- Custom JS -->
-    <script src="{% static 'js/main.js' %}"></script>
+    <script src="{% static 'js/main.js' %}?v=20261112a"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -3,8 +3,11 @@ core/views.py – Trang chủ và dashboard theo vai trò.
 """
 
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+
+from .models import Notification
 
 
 def home_view(request):
@@ -44,12 +47,25 @@ def dashboard_customer_view(request):
 
 @login_required
 def dashboard_technician_view(request):
-    """Dashboard cho kỹ thuật viên - danh sách việc được giao."""
-    from workshop.selectors import get_tasks_for_technician
+    """Dashboard cho kỹ thuật viên - danh sách việc được giao & danh mục công việc đã thực hiện."""
+    from workshop.selectors import (
+        get_completed_tasks_for_technician,
+        get_tasks_for_technician,
+    )
 
-    my_tasks = get_tasks_for_technician(request.user)[:10]
+    active_qs = get_tasks_for_technician(request.user)
+    completed_qs = get_completed_tasks_for_technician(request.user)
+
+    todo_count = active_qs.filter(status="TODO").count()
+    in_progress_count = active_qs.filter(status="IN_PROGRESS").count()
+    completed_count = completed_qs.count()
+
     return render(request, "core/dashboard_technician.html", {
-        "my_tasks": my_tasks,
+        "my_tasks": active_qs[:15],
+        "completed_tasks": completed_qs[:15],
+        "todo_count": todo_count,
+        "in_progress_count": in_progress_count,
+        "completed_count": completed_count,
     })
 
 
@@ -85,12 +101,19 @@ def dashboard_manager_view(request):
         .order_by("-received_at")[:5]
     )
 
+    recent_appointments = (
+        Appointment.objects
+        .select_related("vehicle__customer", "slot")
+        .order_by("-created_at")[:5]
+    )
+
     return render(request, "core/dashboard_manager.html", {
         "pending_appointments": pending_appointments,
         "active_orders": active_orders,
         "todays_confirmed": todays_confirmed,
         "month_revenue": month_revenue,
         "recent_orders": recent_orders,
+        "recent_appointments": recent_appointments,
     })
 
 
@@ -101,3 +124,34 @@ def _get_dashboard_url(user):
     elif user.role == "technician":
         return reverse("core:dashboard_technician")
     return reverse("core:dashboard_customer")
+
+
+@login_required
+def notification_go_view(request, pk):
+    """Đánh dấu thông báo đã đọc và chuyển hướng đến mục đích tương ứng."""
+    notif = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    if not notif.is_read:
+        notif.is_read = True
+        notif.save(update_fields=["is_read"])
+    target = notif.link or "/"
+    return redirect(target)
+
+
+@login_required
+def notification_mark_all_read_view(request):
+    """Đánh dấu tất cả thông báo của người dùng là đã đọc."""
+    if request.method == "POST":
+        Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+    referer = request.META.get("HTTP_REFERER")
+    if referer:
+        return redirect(referer)
+    return redirect("core:notification_list")
+
+
+@login_required
+def notification_list_view(request):
+    """Danh sách toàn bộ thông báo của người dùng."""
+    qs = Notification.objects.filter(recipient=request.user).order_by("-created_at", "-id")
+    paginator = Paginator(qs, 25)
+    page = paginator.get_page(request.GET.get("page"))
+    return render(request, "core/notification_list.html", {"page": page})

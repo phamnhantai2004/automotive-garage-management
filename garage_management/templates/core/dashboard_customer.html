@@ -24,18 +24,40 @@
                 {% if vehicles %}
                 <ul class="list-group list-group-flush">
                     {% for v in vehicles %}
-                    <li class="list-group-item d-flex align-items-center gap-3 py-3">
-                        <div class="bg-primary bg-opacity-10 rounded-3 p-3 text-primary">
-                            <i class="bi bi-car-front fs-5"></i>
+                    {% with active_order=v.active_repair_order %}
+                    <li class="list-group-item d-flex align-items-center gap-3 py-3 {% if active_order %}bg-secondary bg-opacity-10 text-muted{% endif %}" {% if active_order %}style="opacity: 0.78;"{% endif %}>
+                        <div class="{% if active_order %}bg-secondary bg-opacity-25 text-secondary{% else %}bg-primary bg-opacity-10 text-primary{% endif %} rounded-3 p-3">
+                            <i class="bi {% if active_order %}bi-wrench-adjustable-circle{% else %}bi-car-front{% endif %} fs-5"></i>
                         </div>
                         <div class="flex-grow-1">
-                            <div class="fw-bold">{{ v.plate_normalized }}</div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="fw-bold {% if active_order %}text-secondary{% endif %}">{{ v.plate_normalized }}</span>
+                                {% if active_order %}
+                                <span class="badge bg-secondary text-white">
+                                    <i class="bi bi-tools me-1"></i>Đang sửa ({{ active_order.get_status_display }})
+                                </span>
+                                {% else %}
+                                <span class="badge bg-success-subtle text-success">Sẵn sàng</span>
+                                {% endif %}
+                            </div>
                             <small class="text-muted">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</small>
                         </div>
-                        <a href="{% url 'customers:vehicle_detail' v.pk %}" class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-eye"></i>
-                        </a>
+                        <div class="d-flex gap-1">
+                            {% if active_order %}
+                            <button type="button" class="btn btn-sm btn-secondary" disabled title="Xe đang sửa ở gara, không thể đặt lịch">
+                                <i class="bi bi-lock-fill me-1"></i>Đang sửa
+                            </button>
+                            {% else %}
+                            <a href="{% url 'appointments:appointment_book' %}?vehicle_id={{ v.pk }}" class="btn btn-sm btn-primary" title="Đặt lịch sửa xe này">
+                                <i class="bi bi-calendar-plus me-1"></i>Đặt lịch
+                            </a>
+                            {% endif %}
+                            <a href="{% url 'customers:vehicle_detail' v.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết xe">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                        </div>
                     </li>
+                    {% endwith %}
                     {% endfor %}
                 </ul>
                 {% else %}
@@ -118,9 +140,16 @@
                         <td>{{ o.request|truncatechars:40 }}</td>
                         <td><span class="status-chip status-{{ o.status|lower }}">{{ o.get_status_display }}</span></td>
                         <td class="text-end">
-                            <a href="{% url 'workshop:order_detail' o.pk %}" class="btn btn-sm btn-outline-primary">
-                                <i class="bi bi-eye me-1"></i>Xem tiến độ
-                            </a>
+                            <div class="d-inline-flex gap-1">
+                                {% if o.status != 'CANCELLED' and o.status != 'DELIVERED' %}
+                                <a href="{% url 'payments:customer_deposit' o.pk %}" class="btn btn-sm btn-success" title="Chuyển khoản đặt cọc trước 30%">
+                                    <i class="bi bi-bank me-1"></i>Cọc 30%
+                                </a>
+                                {% endif %}
+                                <a href="{% url 'workshop:order_detail' o.pk %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye me-1"></i>Xem tiến độ
+                                </a>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}

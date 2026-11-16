@@ -8,6 +8,9 @@
         <p class="text-muted mb-0">Quản lý toàn bộ hoạt động gara và doanh thu</p>
     </div>
     <div class="d-flex gap-2">
+        <a href="{% url 'customers:customer_list' %}" class="btn btn-outline-info">
+            <i class="bi bi-person-lines-fill me-2"></i>Quản lý khách hàng
+        </a>
         <a href="{% url 'reports:dashboard' %}" class="btn btn-outline-primary">
             <i class="bi bi-graph-up-arrow me-2"></i>Báo cáo & Doanh thu
         </a>
@@ -43,7 +46,7 @@
     <div class="col-md-3">
         <div class="stat-card stat-info shadow-sm">
             <i class="bi bi-cash-stack stat-icon"></i>
-            <div class="stat-value fs-4">{{ month_revenue|floatformat:0 }} ₫</div>
+            <div class="stat-value fs-4 price-text">{{ month_revenue|vnd }} ₫</div>
             <div class="stat-label">Doanh thu tháng này</div>
         </div>
     </div>
@@ -86,6 +89,71 @@
                 <p class="text-muted small mb-0">Dịch vụ & Phụ tùng</p>
             </div>
         </a>
+    </div>
+</div>
+
+<!-- Bảng Lịch hẹn mới nhất -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-calendar2-week me-2 text-primary"></i>Lịch hẹn khách hàng mới nhất</span>
+        <a href="{% url 'appointments:appointment_manage' %}" class="btn btn-sm btn-outline-primary">Quản lý lịch hẹn</a>
+    </div>
+    <div class="card-body p-0">
+        {% if recent_appointments %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Biển số xe</th>
+                        <th>Khách hàng</th>
+                        <th>Khung giờ hẹn</th>
+                        <th>Nhu cầu</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Hành động</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in recent_appointments %}
+                    <tr>
+                        <td class="text-muted">#{{ a.pk }}</td>
+                        <td><span class="fw-bold">{{ a.vehicle.plate_normalized }}</span></td>
+                        <td>{{ a.vehicle.customer.full_name }} <small class="text-muted">({{ a.vehicle.customer.phone }})</small></td>
+                        <td>
+                            <div>{{ a.slot.start_at|date:"d/m/Y" }}</div>
+                            <small class="text-muted">{{ a.slot.start_at|date:"H:i" }} – {{ a.slot.end_at|date:"H:i" }}</small>
+                        </td>
+                        <td>{{ a.need|truncatechars:35 }}</td>
+                        <td><span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span></td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                {% if a.status == 'PENDING' %}
+                                <form method="post" action="{% url 'appointments:appointment_confirm' a.pk %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <button class="btn btn-sm btn-success" data-confirm="Xác nhận lịch hẹn #{{ a.pk }} này?" title="Xác nhận lịch">
+                                        <i class="bi bi-check-lg me-1"></i>Duyệt lịch
+                                    </button>
+                                </form>
+                                {% elif a.status == 'CONFIRMED' %}
+                                <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ a.pk }}" class="btn btn-sm btn-primary" title="Tiếp nhận xe vào xưởng">
+                                    <i class="bi bi-car-front me-1"></i>Tiếp nhận xe
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center text-muted p-4">
+            Chưa có lịch hẹn nào được tạo.
+        </div>
+        {% endif %}
     </div>
 </div>
 
