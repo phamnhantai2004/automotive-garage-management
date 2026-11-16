@@ -16,63 +16,22 @@
     <div class="d-flex gap-2">
         {% if can_cancel %}
         <a href="{% url 'workshop:order_cancel' order.pk %}" class="btn btn-outline-danger btn-sm">
-            <i class="bi bi-x-circle me-1"></i> Hủy phiếu (US-23)
+            <i class="bi bi-x-circle me-1"></i> Hủy phiếu
         </a>
         {% endif %}
     </div>
 </div>
 
 <div class="row g-4">
-    <!-- Cột trái: Thông tin phiếu, Tài chính & Thao tác quản lý -->
+    <!-- Cột trái: Kỹ thuật viên, Thao tác lập báo giá, Tài chính & Thông tin xe -->
     <div class="col-lg-4">
-        <!-- Thông tin tiếp nhận -->
-        <div class="card mb-3 shadow-sm border-0">
-            <div class="card-header bg-dark text-white fw-semibold"><i class="bi bi-info-circle me-2"></i>Thông tin tiếp nhận</div>
-            <div class="card-body">
-                <table class="table table-borderless small mb-0">
-                    <tr><th class="text-white" style="width: 38%;">Biển số xe:</th><td class="fw-bold">{{ order.vehicle.plate_normalized }} ({{ order.vehicle.brand }} {{ order.vehicle.model }})</td></tr>
-                    <tr><th class="text-white">Khách hàng:</th><td>{{ order.customer.full_name }} ({{ order.customer.phone }})</td></tr>
-                    <tr><th class="text-white">Số km lúc nhận:</th><td>{{ order.received_odometer|floatformat:0 }} km</td></tr>
-                    <tr><th class="text-white">Thời điểm nhận:</th><td>{{ order.received_at|date:"d/m/Y H:i" }}</td></tr>
-                    <tr><th class="text-white">Yêu cầu của khách:</th><td>{{ order.request }}</td></tr>
-                    <tr><th class="text-white">Tình trạng ban đầu:</th><td>{{ order.initial_condition }}</td></tr>
-                    {% if order.cancel_reason %}
-                    <tr><th class="text-white">Lý do hủy:</th><td class="text-danger fw-bold">{{ order.cancel_reason }}</td></tr>
-                    {% endif %}
-                </table>
-            </div>
-        </div>
 
-        <!-- Tóm tắt tài chính -->
+        <!-- 1. Kỹ thuật viên phụ trách phiếu -->
         <div class="card mb-3 shadow-sm border-0">
-            <div class="card-header bg-light fw-semibold d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-cash-coin me-2"></i>Chi phí & Thanh toán</span>
-            </div>
-            <div class="card-body">
-                <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted small">Tổng phải thu (báo giá duyệt):</span>
-                    <span class="fw-bold">{{ total_due|floatformat:0 }} ₫</span>
-                </div>
-                <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted small">Đã thanh toán:</span>
-                    <span class="text-success fw-bold">{{ total_paid|floatformat:0 }} ₫</span>
-                </div>
-                <hr class="my-2">
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="fw-bold">Còn lại:</span>
-                    <span class="fs-5 fw-bold {% if remaining_balance > 0 %}text-danger{% else %}text-success{% endif %}">
-                        {{ remaining_balance|floatformat:0 }} ₫
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Kỹ thuật viên phụ trách phiếu -->
-        <div class="card mb-3 shadow-sm border-0">
-            <div class="card-header bg-light fw-semibold d-flex justify-content-between align-items-center">
+            <div class="card-header bg-primary text-white fw-semibold d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-people me-2"></i>Kỹ thuật viên phụ trách</span>
                 {% if user.role == 'manager' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
-                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#assignAllModal">
+                <button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#assignAllModal">
                     <i class="bi bi-person-plus me-1"></i> Phân công KTV
                 </button>
                 {% endif %}
@@ -108,52 +67,183 @@
             </div>
         </div>
 
-        <!-- Thao tác nghiệp vụ -->
-        {% if (user.role == 'manager' or user.role == 'technician') and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
-        <div class="card shadow-sm border-primary mb-3">
-            <div class="card-header bg-primary text-white fw-semibold"><i class="bi bi-gear-fill me-2"></i>Tiến trình tiếp theo</div>
+        <!-- 2. Thao tác nghiệp vụ & Lập báo giá -->
+        {% if user.role in 'manager technician' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-primary text-white fw-semibold">
+                <i class="bi bi-lightning-charge me-2"></i>Tiến trình tiếp theo
+            </div>
             <div class="card-body d-flex flex-column gap-2">
                 {% if order.status == 'WAITING_APPROVAL' or order.status == 'RECEIVED' or order.status == 'INSPECTING' %}
-                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-outline-primary btn-sm">
-                    <i class="bi bi-file-earmark-plus me-1"></i> Lập báo giá gốc (US-12)
+                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-primary btn-sm py-2 fw-semibold">
+                    <i class="bi bi-send-check me-1"></i> Lập & Gửi báo giá gốc cho khách
                 </a>
                 {% endif %}
 
                 {% if order.status == 'REPAIRING' %}
-                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-outline-warning btn-sm">
-                    <i class="bi bi-plus-circle me-1"></i> Lập báo giá phát sinh (US-16)
+                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-warning btn-sm py-2 fw-semibold text-dark">
+                    <i class="bi bi-plus-circle me-1"></i> Lập báo giá phát sinh
                 </a>
                 {% endif %}
 
                 {% if user.role == 'manager' %}
                     {% if order.status == 'AWAITING_CHECK' %}
-                    <a href="{% url 'workshop:order_completion_check' order.pk %}" class="btn btn-success btn-sm">
-                        <i class="bi bi-patch-check me-1"></i> Kiểm tra hoàn tất sửa chữa (US-18)
+                    <a href="{% url 'workshop:order_completion_check' order.pk %}" class="btn btn-success btn-sm py-2 fw-semibold">
+                        <i class="bi bi-patch-check me-1"></i> Kiểm tra hoàn tất sửa chữa
                     </a>
                     {% endif %}
 
                     {% if order.status == 'READY' and remaining_balance > 0 %}
-                    <a href="{% url 'payments:payment_create' order.pk %}" class="btn btn-primary btn-sm">
-                        <i class="bi bi-credit-card me-1"></i> Ghi nhận thanh toán (US-19)
+                    <a href="{% url 'payments:payment_create' order.pk %}" class="btn btn-primary btn-sm py-2 fw-semibold">
+                        <i class="bi bi-credit-card me-1"></i> Ghi nhận thanh toán
                     </a>
                     {% endif %}
 
                     {% if order.status == 'READY' and remaining_balance <= 0 %}
-                    <a href="{% url 'payments:handover' order.pk %}" class="btn btn-success btn-sm">
-                        <i class="bi bi-key-fill me-1"></i> Bàn giao xe cho khách (US-20)
+                    <a href="{% url 'payments:handover' order.pk %}" class="btn btn-success btn-sm py-2 fw-semibold">
+                        <i class="bi bi-key-fill me-1"></i> Bàn giao xe cho khách
                     </a>
                     {% endif %}
                 {% endif %}
             </div>
         </div>
         {% endif %}
+
+        <!-- 3. Tóm tắt tài chính & Chi phí thanh toán -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-primary text-white fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-cash-coin me-2"></i>Chi phí & Thanh toán</span>
+                {% if user.role == 'manager' and order.status == 'READY' and remaining_balance > 0 %}
+                <a href="{% url 'payments:payment_create' order.pk %}" class="btn btn-sm btn-light">
+                    <i class="bi bi-credit-card me-1"></i> Thu tiền
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small">Tổng hóa đơn / báo giá:</span>
+                    <span class="price-badge">{{ invoice_total|vnd }} ₫</span>
+                </div>
+                {% if invoice_total > 0 %}
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small">Mức cọc trước (30%):</span>
+                    <span class="price-badge">{{ suggested_deposit_30|vnd }} ₫</span>
+                </div>
+                {% endif %}
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small">Đã thanh toán / Đặt cọc:</span>
+                    <span class="price-badge price-badge-success">{{ total_paid|vnd }} ₫</span>
+                </div>
+                {% if has_deposit %}
+                <div class="mb-2">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle w-100 py-1">
+                        <i class="bi bi-check-circle-fill me-1"></i>Đã ghi nhận chuyển khoản đặt cọc trước
+                    </span>
+                </div>
+                {% endif %}
+                <hr class="my-2">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Còn lại:</span>
+                    <span class="price-badge {% if remaining_balance > 0 %}price-badge-danger{% else %}price-badge-success{% endif %} fs-6">
+                        {{ remaining_balance|vnd }} ₫
+                    </span>
+                </div>
+
+                {% if can_deposit %}
+                <div class="mt-3 pt-2 border-top">
+                    <a href="{% url 'payments:customer_deposit' order.pk %}" class="btn btn-success w-100 fw-bold py-2 shadow-sm">
+                        <i class="bi bi-bank2 me-1"></i>
+                        {% if not has_deposit %}
+                        Cọc trước 30% ({{ suggested_deposit_30|vnd }} ₫) – Chuyển khoản
+                        {% else %}
+                        Chuyển khoản thanh toán thêm
+                        {% endif %}
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 4. Thông tin tiếp nhận xe -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-primary text-white fw-semibold"><i class="bi bi-info-circle me-2"></i>Thông tin tiếp nhận xe</div>
+            <div class="card-body">
+                <table class="table table-borderless small mb-0">
+                    <tr><th class="text-white" style="width: 38%;">Biển số xe:</th><td class="fw-bold">{{ order.vehicle.plate_normalized }} ({{ order.vehicle.brand }} {{ order.vehicle.model }})</td></tr>
+                    <tr><th class="text-white">Khách hàng:</th><td>{{ order.customer.full_name }} ({{ order.customer.phone }})</td></tr>
+                    <tr><th class="text-white">Số km lúc nhận:</th><td>{{ order.received_odometer|vnd }} km</td></tr>
+                    <tr><th class="text-white">Thời điểm nhận:</th><td>{{ order.received_at|date:"d/m/Y H:i" }}</td></tr>
+                    <tr><th class="text-white">Yêu cầu của khách:</th><td>{{ order.request }}</td></tr>
+                    <tr><th class="text-white">Tình trạng ban đầu:</th><td>{{ order.initial_condition }}</td></tr>
+                    {% if order.cancel_reason %}
+                    <tr><th class="text-white">Lý do hủy:</th><td class="text-danger fw-bold">{{ order.cancel_reason }}</td></tr>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+
     </div>
 
-    <!-- Cột phải: Danh sách công việc, Báo giá, Kiểm tra và Thanh toán -->
+    <!-- Cột phải: Báo giá liên quan, Danh sách công việc, Kiểm tra và Lịch sử thanh toán -->
     <div class="col-lg-8">
-        <!-- Danh sách công việc -->
+
+        <!-- 1. Danh sách Báo giá (Đưa lên trên đầu cột phải) -->
         <div class="card shadow-sm border-0 mb-4">
-            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span class="fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Báo giá liên quan</span>
+                {% if user.role in 'manager technician' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-sm btn-light">
+                    <i class="bi bi-plus-circle me-1"></i> Thêm báo giá
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body p-0">
+                {% if quotations %}
+                <div class="table-responsive">
+                    <table class="table mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Loại</th>
+                                <th>Số hạng mục</th>
+                                <th>Tổng tiền</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for quote in quotations %}
+                            <tr>
+                                <td>#{{ quote.pk }}</td>
+                                <td><span class="badge bg-secondary">{{ quote.get_kind_display }}</span></td>
+                                <td>{{ quote.lines.count }} mục</td>
+                                <td><span class="price-badge">{{ quote.total|vnd }} ₫</span></td>
+                                <td><span class="status-chip status-{{ quote.status|lower }}">{{ quote.get_status_display }}</span></td>
+                                <td class="text-end">
+                                    {% if quote.status == 'DRAFT' and user.role in 'manager technician' %}
+                                    <a href="{% url 'quotations:quotation_detail' quote.pk %}" class="btn btn-sm btn-primary">
+                                        <i class="bi bi-pencil-square me-1"></i> Soạn & Gửi
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'quotations:quotation_detail' quote.pk %}" class="btn btn-sm btn-outline-primary">
+                                        Xem <i class="bi bi-arrow-right"></i>
+                                    </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-3 text-muted text-center small">Chưa có báo giá nào được lập.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 2. Danh sách công việc (Work Tasks) -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-list-task me-2"></i>Các hạng mục công việc (Work Tasks)</span>
                 <div class="d-flex align-items-center gap-2">
                     <span class="badge bg-secondary">{{ tasks.count }} việc</span>
@@ -238,54 +328,6 @@
             </div>
         </div>
 
-        <!-- Danh sách Báo giá -->
-        <div class="card shadow-sm border-0 mb-4">
-            <div class="card-header bg-light d-flex justify-content-between align-items-center">
-                <span class="fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Báo giá liên quan</span>
-                {% if (user.role == 'manager' or user.role == 'technician') and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
-                <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-sm btn-outline-primary">
-                    <i class="bi bi-plus-circle me-1"></i> Thêm báo giá
-                </a>
-                {% endif %}
-            </div>
-            <div class="card-body p-0">
-                {% if quotations %}
-                <div class="table-responsive">
-                    <table class="table mb-0 align-middle">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Loại</th>
-                                <th>Số hạng mục</th>
-                                <th>Tổng tiền</th>
-                                <th>Trạng thái</th>
-                                <th class="text-end">Chi tiết</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for quote in quotations %}
-                            <tr>
-                                <td>#{{ quote.pk }}</td>
-                                <td><span class="badge bg-secondary">{{ quote.get_kind_display }}</span></td>
-                                <td>{{ quote.lines.count }} mục</td>
-                                <td class="fw-bold text-primary">{{ quote.total|floatformat:0 }} ₫</td>
-                                <td><span class="status-chip status-{{ quote.status|lower }}">{{ quote.get_status_display }}</span></td>
-                                <td class="text-end">
-                                    <a href="{% url 'quotations:quotation_detail' quote.pk %}" class="btn btn-sm btn-outline-primary">
-                                        Xem <i class="bi bi-arrow-right"></i>
-                                    </a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <div class="p-3 text-muted text-center small">Chưa có báo giá nào được lập.</div>
-                {% endif %}
-            </div>
-        </div>
-
         <!-- Lịch sử kiểm tra cuối & Bàn giao -->
         {% if completion_checks or order.status == 'DELIVERED' %}
         <div class="card shadow-sm border-0 mb-4">
@@ -314,25 +356,49 @@
         </div>
         {% endif %}
 
-        <!-- Lịch sử thanh toán -->
+        <!-- Lịch sử thanh toán & đặt cọc -->
         {% if payments %}
         <div class="card shadow-sm border-0 mb-4">
-            <div class="card-header bg-light fw-semibold"><i class="bi bi-receipt me-2"></i>Lịch sử thu tiền</div>
+            <div class="card-header bg-light fw-semibold"><i class="bi bi-receipt me-2"></i>Lịch sử thu tiền & Đặt cọc trước</div>
             <div class="card-body p-0">
-                <table class="table table-sm mb-0">
-                    <thead class="table-light"><tr><th>Mã thu</th><th>Số tiền</th><th>Phương thức</th><th>Thời điểm</th><th>Người thu</th></tr></thead>
-                    <tbody>
-                        {% for p in payments %}
-                        <tr>
-                            <td>#{{ p.pk }}</td>
-                            <td class="fw-bold text-success">{{ p.amount|floatformat:0 }} ₫</td>
-                            <td>{{ p.get_method_display }}</td>
-                            <td>{{ p.paid_at|date:"d/m/Y H:i" }}</td>
-                            <td>{{ p.received_by.full_name }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Mã</th>
+                                <th>Loại khoản thu</th>
+                                <th>Số tiền</th>
+                                <th>Phương thức</th>
+                                <th>Nội dung / Ghi chú</th>
+                                <th>Thời điểm</th>
+                                <th>Người thực hiện</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in payments %}
+                            <tr>
+                                <td>#{{ p.pk }}</td>
+                                <td>
+                                    {% if p.payment_type == 'DEPOSIT' %}
+                                    <span class="badge bg-info text-dark">
+                                        <i class="bi bi-bank me-1"></i>{{ p.get_payment_type_display }}
+                                    </span>
+                                    {% else %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        {{ p.get_payment_type_display }}
+                                    </span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="price-badge price-badge-success">{{ p.amount|vnd }} ₫</span></td>
+                                <td>{{ p.get_method_display }}</td>
+                                <td class="small text-muted">{{ p.note|default:"-" }}</td>
+                                <td>{{ p.paid_at|date:"d/m/Y H:i" }}</td>
+                                <td>{{ p.received_by.full_name }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
         {% endif %}

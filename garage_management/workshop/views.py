@@ -6,12 +6,18 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from accounts.permissions import require_manager
 from garage_management.api_utils import BusinessError
 
 from .models import RepairOrder, WorkTask
-from .selectors import get_open_orders, get_order_by_id, get_tasks_for_technician
+from .selectors import (
+    get_completed_tasks_for_technician,
+    get_open_orders,
+    get_order_by_id,
+    get_tasks_for_technician,
+)
 
 
 @login_required
@@ -35,7 +41,13 @@ def order_detail_view(request, pk):
     - Khách hàng: xem phiếu và tiến độ của chính xe mình (US-17, US-21).
     """
     from accounts.models import User
-    from payments.services import _calc_total_due, _calc_total_paid
+    from payments.models import Payment
+    from payments.services import (
+        _calc_invoice_total,
+        _calc_total_due,
+        _calc_total_paid,
+        calc_suggested_deposit,
+    )
 
     order = get_order_by_id(pk)
     if not order:
@@ -54,8 +66,16 @@ def order_detail_view(request, pk):
     audit_events = order.audit_events.select_related("actor").order_by("-created_at")
 
     total_due = _calc_total_due(order)
+    invoice_total = _calc_invoice_total(order)
     total_paid = _calc_total_paid(order)
-    remaining_balance = total_due - total_paid
+    remaining_balance = (total_due if total_due > 0 else invoice_total) - total_paid
+    suggested_deposit_30 = min(calc_suggested_deposit(invoice_total, 30), max(remaining_balance, 0))
+    has_deposit = payments.filter(payment_type=Payment.TYPE_DEPOSIT).exists()
+    can_deposit = (
+        order.status not in (RepairOrder.STATUS_CANCELLED, RepairOrder.STATUS_DELIVERED)
+        and invoice_total > 0
+        and remaining_balance > 0
+    )
 
     # Kiểm tra điều kiện hủy (US-23)
     can_cancel = False
@@ -79,8 +99,12 @@ def order_detail_view(request, pk):
         "completion_checks": completion_checks,
         "audit_events": audit_events,
         "total_due": total_due,
+        "invoice_total": invoice_total,
         "total_paid": total_paid,
         "remaining_balance": remaining_balance,
+        "suggested_deposit_30": suggested_deposit_30,
+        "has_deposit": has_deposit,
+        "can_deposit": can_deposit,
         "can_cancel": can_cancel,
         "active_technicians": active_technicians,
     })
@@ -289,17 +313,55 @@ def order_completion_check_view(request, pk):
 
 @login_required
 def task_list_view(request):
-    """Danh sách công việc của kỹ thuật viên."""
-    if request.user.role not in ("technician", "manager"):
+    """Danh sách công việc đang xử lý và danh mục công việc đã thực hiện của kỹ thuật viên."""
+    if request.user.role not in ("technician", "manager") and not request.user.is_superuser:
         messages.error(request, "Không có quyền.")
         return redirect("core:home")
+
+    tab = request.GET.get("tab", "active").strip()
+    if tab not in ("active", "done", "all"):
+        tab = "active"
+
     if request.user.role == "technician":
-        tasks = get_tasks_for_technician(request.user)
+        active_qs = get_tasks_for_technician(request.user)
+        done_qs = get_completed_tasks_for_technician(request.user)
+        if tab == "done":
+            tasks = done_qs
+        elif tab == "all":
+            from .models import TaskAssignment
+            assigned_ids = TaskAssignment.objects.filter(
+                technician=request.user, ended_at__isnull=True
+            ).values_list("task_id", flat=True)
+            tasks = (
+                WorkTask.objects.filter(pk__in=assigned_ids)
+                .select_related("order__vehicle", "order__customer")
+                .order_by("-order__received_at", "-id")
+            )
+        else:
+            tasks = active_qs
+        active_count = active_qs.count()
+        done_count = done_qs.count()
     else:
-        tasks = WorkTask.objects.select_related("order__vehicle").order_by("-order__received_at")
+        base_qs = WorkTask.objects.select_related("order__vehicle", "order__customer")
+        active_qs = base_qs.filter(status__in=[WorkTask.STATUS_TODO, WorkTask.STATUS_IN_PROGRESS]).order_by("-order__received_at")
+        done_qs = base_qs.filter(status=WorkTask.STATUS_DONE).order_by("-completed_at", "-id")
+        if tab == "done":
+            tasks = done_qs
+        elif tab == "all":
+            tasks = base_qs.order_by("-order__received_at", "-id")
+        else:
+            tasks = active_qs
+        active_count = active_qs.count()
+        done_count = done_qs.count()
+
     paginator = Paginator(tasks, 20)
     page = paginator.get_page(request.GET.get("page"))
-    return render(request, "workshop/task_list.html", {"page": page})
+    return render(request, "workshop/task_list.html", {
+        "page": page,
+        "tab": tab,
+        "active_count": active_count,
+        "done_count": done_count,
+    })
 
 
 @login_required
@@ -332,16 +394,24 @@ def task_start_view(request, pk):
 
 @login_required
 def task_progress_view(request, pk):
-    """Cập nhật tiến độ công việc."""
+    """Cập nhật tiến độ công việc (hỗ trợ lưu tiến độ hoặc đánh dấu hoàn thành ngay)."""
     from .forms import TaskProgressForm
-    from .services import update_progress
+    from .services import complete_task, update_progress
     task = get_object_or_404(WorkTask, pk=pk)
     form = TaskProgressForm(request.POST or None, instance=task)
     if request.method == "POST" and form.is_valid():
         try:
-            update_progress(actor=request.user, task_id=pk, result=form.cleaned_data["result"])
-            messages.success(request, "Đã cập nhật tiến độ.")
-            return redirect("workshop:task_detail", pk=pk)
+            if request.POST.get("mark_done") == "1":
+                complete_task(actor=request.user, task_id=pk, result=form.cleaned_data["result"])
+                messages.success(
+                    request,
+                    "Đã hoàn thành công việc và lưu vào danh mục Công việc đã thực hiện."
+                )
+                return redirect(f"{reverse('workshop:task_list')}?tab=done")
+            else:
+                update_progress(actor=request.user, task_id=pk, result=form.cleaned_data["result"])
+                messages.success(request, "Đã cập nhật tiến độ.")
+                return redirect("workshop:task_detail", pk=pk)
         except BusinessError as e:
             messages.error(request, e.message)
     return render(request, "workshop/task_progress.html", {"form": form, "task": task})
@@ -349,13 +419,19 @@ def task_progress_view(request, pk):
 
 @login_required
 def task_complete_view(request, pk):
-    """Hoàn thành công việc."""
+    """Hoàn thành công việc và chuyển vào danh mục công việc đã thực hiện."""
     from .services import complete_task
     if request.method == "POST":
         result = request.POST.get("result", "")
         try:
             complete_task(actor=request.user, task_id=pk, result=result)
-            messages.success(request, "Đã hoàn thành công việc.")
+            messages.success(
+                request,
+                "Công việc đã đổi sang trạng thái Hoàn thành và được lưu vào danh mục Công việc đã thực hiện."
+            )
+            next_url = request.POST.get("next")
+            if next_url and next_url.startswith("/"):
+                return redirect(next_url)
         except BusinessError as e:
             messages.error(request, e.message)
     return redirect("workshop:task_detail", pk=pk)
@@ -366,8 +442,26 @@ def inspection_save_view(request, pk):
     """US-11: Lưu kết quả kiểm tra xe."""
     from .forms import InspectionResultForm
     from .services import save_inspection_result
-    task = get_object_or_404(WorkTask, pk=pk)
-    form = InspectionResultForm(request.POST or None)
+    task = get_object_or_404(WorkTask.objects.select_related("order__appointment"), pk=pk)
+
+    # Lấy thông tin triệu chứng ban đầu từ lịch hẹn hoặc tiếp nhận
+    initial_data = {}
+    if hasattr(task, "inspection_result") and task.inspection_result:
+        initial_data = {
+            "symptoms": task.inspection_result.symptoms,
+            "findings": task.inspection_result.findings,
+            "recommendations": task.inspection_result.recommendations,
+        }
+    else:
+        # Tự động lấy đúng lời triệu chứng / nhu cầu mà khách đã mô tả khi đặt lịch hoặc quản lý ghi nhận lúc tiếp nhận
+        default_symptoms = ""
+        if task.order.appointment and task.order.appointment.need:
+            default_symptoms = task.order.appointment.need
+        elif task.order.request:
+            default_symptoms = task.order.request
+        initial_data["symptoms"] = default_symptoms
+
+    form = InspectionResultForm(request.POST or None, initial=initial_data)
     if request.method == "POST" and form.is_valid():
         try:
             save_inspection_result(
@@ -377,8 +471,11 @@ def inspection_save_view(request, pk):
                 findings=form.cleaned_data["findings"],
                 recommendations=form.cleaned_data["recommendations"],
             )
-            messages.success(request, "Đã lưu kết quả kiểm tra.")
-            return redirect("workshop:order_detail", pk=task.order_id)
+            messages.success(
+                request,
+                "Đã lưu kết quả kiểm tra. Bạn có thể lập báo giá gốc và gửi trực tiếp cho khách hàng ngay bên dưới."
+            )
+            return redirect("quotations:quotation_create", order_id=task.order_id)
         except BusinessError as e:
             messages.error(request, e.message)
     return render(request, "workshop/inspection_form.html", {"form": form, "task": task})

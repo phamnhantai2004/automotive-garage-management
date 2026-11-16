@@ -1,15 +1,37 @@
 {% extends "base.html" %}{% block title %}Cập nhật tiến độ{% endblock %}
 {% block content %}
-<div class="row justify-content-center"><div class="col-lg-5">
-<h1 class="h4 fw-bold mb-4">Cập nhật tiến độ</h1>
-<div class="form-card">
-<form method="post" novalidate>{% csrf_token %}
-{% for field in form %}
-<div class="mb-3"><label class="form-label">{{ field.label }}</label>{{ field }}
-{% if field.errors %}<div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>{% endif %}
-</div>{% endfor %}
-<div class="d-flex gap-2 mt-4">
-<button type="submit" class="btn btn-primary px-4">Lưu</button>
-<a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-outline-secondary px-4">Hủy</a>
-</div></form></div></div></div>
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Chi tiết công việc
+            </a>
+            <h1 class="h4 fw-bold mb-0">Cập nhật tiến độ</h1>
+        </div>
+        <div class="form-card">
+            <form method="post" novalidate>{% csrf_token %}
+                {% for field in form %}
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                    <div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    <button type="submit" name="mark_done" value="0" class="btn btn-primary px-4">
+                        <i class="bi bi-save me-1"></i>Lưu tiến độ
+                    </button>
+                    {% if task.kind == 'REPAIR' and task.status != 'DONE' %}
+                    <button type="submit" name="mark_done" value="1" class="btn btn-success px-4" data-confirm="Hoàn thành công việc này và lưu vào Danh mục công việc đã thực hiện?">
+                        <i class="bi bi-check-circle me-1"></i>Lưu & Hoàn thành công việc
+                    </button>
+                    {% endif %}
+                    <a href="{% url 'workshop:task_detail' task.pk %}" class="btn btn-outline-secondary px-4">Hủy</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}

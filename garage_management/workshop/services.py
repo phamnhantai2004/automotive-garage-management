@@ -187,6 +187,17 @@ def assign_task(*, actor, task_id, technician_id, due_at=None, reason=""):
         details={"task_id": task_id, "technician_email": technician.email},
     )
 
+    from django.urls import reverse
+    from core.services import notify_user
+    notify_user(
+        recipient=technician,
+        title=f"Bạn được giao công việc mới (#{task.pk})",
+        message=f"Xe {task.order.vehicle.plate_normalized} (Phiếu {task.order.code}): {task.description[:60]}",
+        link=reverse("workshop:task_detail", args=[task.pk]),
+        icon="bi-tools",
+        color="info",
+    )
+
     return assignment
 
 
@@ -245,6 +256,16 @@ def save_inspection_result(*, actor, task_id, symptoms, findings, recommendation
         details={"task_id": task_id},
     )
 
+    from django.urls import reverse
+    from core.services import notify_managers
+    notify_managers(
+        title=f"Đã kiểm tra xong xe {order.vehicle.plate_normalized}",
+        message=f"Phiếu {order.code} đã có kết quả kiểm tra, sẵn sàng lập báo giá.",
+        link=reverse("workshop:order_detail", args=[order.pk]),
+        icon="bi-clipboard2-check-fill",
+        color="info",
+    )
+
     return task
 
 
@@ -301,8 +322,8 @@ def update_progress(*, actor, task_id, result):
 
 
 @transaction.atomic
-def complete_task(*, actor, task_id, result):
-    """US-15: Hoàn thành công việc REPAIR."""
+def complete_task(*, actor, task_id, result=""):
+    """US-15: Hoàn thành công việc REPAIR và lưu vào danh mục công việc đã thực hiện."""
     try:
         task = WorkTask.objects.select_related("order").select_for_update().get(pk=task_id)
     except WorkTask.DoesNotExist:
@@ -313,11 +334,27 @@ def complete_task(*, actor, task_id, result):
         if actor.role != "manager":
             raise BusinessError("Không có quyền.", code="FORBIDDEN", status=403)
 
+    if task.status == WorkTask.STATUS_DONE:
+        raise BusinessError("Công việc này đã ở trạng thái hoàn thành.", code="ALREADY_DONE")
+
     now = timezone.now()
+    before_status = task.status
+    if not task.started_at:
+        task.started_at = now
     task.status = WorkTask.STATUS_DONE
-    task.result = result or task.result
+    cleaned_result = (result or "").strip()
+    task.result = cleaned_result or task.result or "Đã hoàn thành thực hiện."
     task.completed_at = now
-    task.save(update_fields=["status", "result", "completed_at"])
+    task.save(update_fields=["status", "result", "started_at", "completed_at"])
+
+    log_event(
+        actor=actor,
+        action="TASK_COMPLETED",
+        order=task.order,
+        before_state=before_status,
+        after_state=WorkTask.STATUS_DONE,
+        details={"task_id": task.pk, "description": task.description},
+    )
 
     # Kiểm tra xem toàn bộ các task REPAIR của order đã xong chưa
     order = task.order
@@ -328,6 +365,15 @@ def complete_task(*, actor, task_id, result):
         if not has_pending_quote:
             order.status = RepairOrder.STATUS_AWAITING_CHECK
             order.save(update_fields=["status", "updated_at"])
+            from django.urls import reverse
+            from core.services import notify_managers
+            notify_managers(
+                title=f"Phiếu {order.code} hoàn tất sửa chữa",
+                message=f"Xe {order.vehicle.plate_normalized} đã xong các hạng mục, chờ nghiệm thu cuối.",
+                link=reverse("workshop:order_detail", args=[order.pk]),
+                icon="bi-check2-all",
+                color="success",
+            )
 
     return task
 

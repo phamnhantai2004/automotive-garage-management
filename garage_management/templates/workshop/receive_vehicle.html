@@ -44,6 +44,7 @@
                             </div>
                             {% endfor %}
                         </div>
+                        {% if form.receive_type.errors %}<div class="text-danger small mt-1">{{ form.receive_type.errors }}</div>{% endif %}
                     </div>
 
                     <!-- Khu vực chọn lịch hẹn có sẵn -->
@@ -69,9 +70,11 @@
                         <select class="form-select form-select-sm" id="vehicleSelect">
                             <option value="">-- Chọn xe --</option>
                             {% for veh in existing_vehicles %}
-                            <option value="{{ veh.pk }}">
-                                {{ veh.plate_normalized }} - {{ veh.brand }} {{ veh.model }} ({{ veh.customer.full_name }})
+                            {% with active_order=veh.active_repair_order %}
+                            <option value="{{ veh.pk }}" {% if active_order %}disabled class="text-muted"{% endif %}>
+                                {{ veh.plate_normalized }} - {{ veh.brand }} {{ veh.model }} ({{ veh.customer.full_name }}){% if active_order %} — [Đang sửa: {{ active_order.code }}]{% endif %}
                             </option>
+                            {% endwith %}
                             {% endfor %}
                         </select>
                     </div>
@@ -106,6 +109,8 @@
                             </div>
                         </div>
                     </div>
+                    {% else %}
+                    <input type="hidden" name="receive_type" value="{% if selected_appt %}appointment{% else %}existing_vehicle{% endif %}">
                     {% endif %}
 
                     {{ form.appointment_id }}
@@ -141,13 +146,26 @@
                         </div>
                     </div>
 
-                    {% if form.non_field_errors %}
-                    <div class="alert alert-danger mt-3">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+                    {% if form.errors %}
+                    <div class="alert alert-danger mt-3">
+                        <ul class="mb-0">
+                            {% for field in form %}
+                                {% for error in field.errors %}
+                                    <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                                {% endfor %}
+                            {% endfor %}
+                            {% for error in form.non_field_errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
                     {% endif %}
 
                     <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
                         <a href="{% url 'workshop:order_list' %}" class="btn btn-outline-secondary">Hủy bỏ</a>
-                        <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                        <button type="submit" class="btn btn-primary px-4 fw-semibold"
+                                data-confirm="Bạn xác nhận tiếp nhận xe vào xưởng và khởi tạo Phiếu sửa chữa mới?"
+                                data-confirm-title="Xác nhận tiếp nhận xe vào gara">
                             <i class="bi bi-check-circle me-1"></i> Xác nhận tiếp nhận
                         </button>
                     </div>

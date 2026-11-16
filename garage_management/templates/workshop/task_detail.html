@@ -1,10 +1,19 @@
 {% extends "base.html" %}{% block title %}Chi tiết công việc{% endblock %}
 {% block content %}
-<div class="d-flex align-items-center gap-2 mb-4">
-    <a href="{% url 'workshop:order_detail' task.order_id %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
-    <h1 class="h4 fw-bold mb-0">Công việc #{{ task.pk }}</h1>
-    <span class="badge {% if task.kind == 'INSPECTION' %}bg-info text-dark{% else %}bg-primary{% endif %}">{{ task.get_kind_display }}</span>
-    <span class="status-chip" data-status="{{ task.status }}">{{ task.get_status_display }}</span>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'workshop:task_list' %}" class="btn btn-outline-secondary btn-sm" title="Quay lại danh sách công việc">
+            <i class="bi bi-arrow-left me-1"></i>Danh sách công việc
+        </a>
+        <h1 class="h4 fw-bold mb-0">Công việc #{{ task.pk }}</h1>
+        <span class="badge {% if task.kind == 'INSPECTION' %}bg-info text-dark{% else %}bg-primary{% endif %}">{{ task.get_kind_display }}</span>
+        <span class="status-chip" data-status="{{ task.status }}">{{ task.get_status_display }}</span>
+    </div>
+    <div>
+        <a href="{% url 'workshop:order_detail' task.order_id %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-file-earmark-text me-1"></i>Mở phiếu {{ task.order.code }}
+        </a>
+    </div>
 </div>
 <div class="row g-4">
     <div class="col-lg-6">
@@ -80,19 +89,39 @@
                     <button class="btn btn-success w-100"><i class="bi bi-play-fill me-2"></i>Bắt đầu</button>
                 </form>
                 {% elif task.status == 'IN_PROGRESS' %}
-                <a href="{% url 'workshop:task_progress' task.pk %}" class="btn btn-outline-primary">Cập nhật tiến độ</a>
+                <a href="{% url 'workshop:task_progress' task.pk %}" class="btn btn-outline-primary">
+                    <i class="bi bi-pencil-square me-1"></i>Cập nhật tiến độ
+                </a>
                 {% if task.kind == 'INSPECTION' %}
-                <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-primary">Ghi kết quả kiểm tra</a>
+                <a href="{% url 'workshop:inspection_save' task.pk %}" class="btn btn-primary">
+                    <i class="bi bi-clipboard-check me-1"></i>Ghi kết quả kiểm tra & Hoàn tất
+                </a>
                 {% else %}
-                <form method="post" action="{% url 'workshop:task_complete' task.pk %}">{% csrf_token %}
-                    <input type="hidden" name="result" value="{{ task.result }}">
-                    <button class="btn btn-success w-100" data-confirm="Hoàn thành công việc?"><i class="bi bi-check-circle me-2"></i>Hoàn thành</button>
+                <form method="post" action="{% url 'workshop:task_complete' task.pk %}" class="mt-2 border-top pt-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'workshop:task_list' %}?tab=done">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Kết quả / Ghi chú hoàn thành:</label>
+                        <textarea name="result" class="form-control form-control-sm" rows="2" placeholder="Nhập kết quả thực hiện...">{{ task.result }}</textarea>
+                    </div>
+                    <button class="btn btn-success w-100 fw-semibold" data-confirm="Hoàn thành công việc này và lưu vào Danh mục công việc đã thực hiện?">
+                        <i class="bi bi-check-circle me-2"></i>Hoàn thành & Lưu vào việc đã thực hiện
+                    </button>
                 </form>
                 {% endif %}
                 {% elif task.status == 'DONE' %}
-                <div class="alert alert-success mb-0">
-                    <i class="bi bi-check-circle-fill me-2"></i>Công việc đã hoàn tất.
+                <div class="alert alert-success mb-2">
+                    <i class="bi bi-check-circle-fill me-2"></i><strong>Công việc đã hoàn thành!</strong>
+                    <div class="small mt-1">Công việc này đã được lưu vào danh mục <strong>Công việc đã thực hiện</strong>.</div>
                 </div>
+                {% if task.kind == 'INSPECTION' and user.role in 'manager technician' %}
+                <a href="{% url 'quotations:quotation_create' task.order_id %}" class="btn btn-primary w-100 mb-2 fw-semibold">
+                    <i class="bi bi-send-check me-1"></i>Lập & Gửi báo giá gốc cho khách hàng
+                </a>
+                {% endif %}
+                <a href="{% url 'workshop:task_list' %}?tab=done" class="btn btn-outline-success w-100">
+                    <i class="bi bi-check2-all me-1"></i>Xem danh mục công việc đã thực hiện
+                </a>
                 {% endif %}
             </div>
         </div>

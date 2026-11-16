@@ -1,7 +1,19 @@
 {% extends "base.html" %}{% block title %}Kết quả kiểm tra{% endblock %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-lg-6">
-<h1 class="h4 fw-bold mb-4"><i class="bi bi-clipboard2-check text-primary me-2"></i>Ghi kết quả kiểm tra</h1>
+<div class="d-flex align-items-center gap-2 mb-3">
+    <a href="{% url 'workshop:order_detail' task.order_id %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h1 class="h4 fw-bold mb-0"><i class="bi bi-clipboard2-check text-primary me-2"></i>Ghi kết quả kiểm tra</h1>
+        <small class="text-muted">Phiếu <strong>{{ task.order.code }}</strong> – Xe: <strong>{{ task.order.vehicle.plate_normalized }}</strong></small>
+    </div>
+</div>
+
+<div class="alert alert-light border small py-2 mb-3">
+    <i class="bi bi-info-circle text-primary me-1"></i>
+    Mục <strong>Triệu chứng khách mô tả</strong> đã được tự động điền từ yêu cầu ban đầu của khách (khi đặt lịch hoặc tiếp nhận). KTV có thể bổ sung thêm nếu cần.
+</div>
+
 <div class="form-card">
 <form method="post" novalidate>{% csrf_token %}
 {% for field in form %}
@@ -9,6 +21,6 @@
 {% if field.errors %}<div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>{% endif %}
 </div>{% endfor %}
 <button type="submit" class="btn btn-primary w-100 mt-2" data-loading-text="Đang lưu...">
-<i class="bi bi-check-circle me-2"></i>Lưu kết quả & Gửi báo giá</button>
+<i class="bi bi-check-circle me-2"></i>Lưu kết quả kiểm tra & Tiếp tục lập báo giá</button>
 </form></div></div></div>
 {% endblock %}
