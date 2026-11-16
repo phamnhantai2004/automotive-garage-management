@@ -26,7 +26,7 @@ class QuotationLineForm(forms.ModelForm):
         widgets = {
             "catalog_item": forms.Select(attrs={"class": "form-select"}),
             "quantity": forms.NumberInput(attrs={"class": "form-control", "min": 1}),
-            "unit_price": forms.NumberInput(attrs={"class": "form-control", "min": 0, "step": 1000}),
+            "unit_price": forms.NumberInput(attrs={"class": "form-control", "min": 0, "step": 1}),
         }
         labels = {
             "catalog_item": "Dịch vụ / Phụ tùng",

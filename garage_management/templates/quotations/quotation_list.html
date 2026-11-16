@@ -1,48 +1,120 @@
-{% extends "base.html" %}{% block title %}Báo giá{% endblock %}
+{% extends "base.html" %}
+{% block title %}Danh sách Báo giá – Phiếu {{ order.code }}{% endblock %}
+
 {% block content %}
-<div class="d-flex align-items-center gap-2 mb-4">
-    <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
-    <h1 class="h4 fw-bold mb-0">Báo giá – {{ order.code }}</h1>
-    <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-primary btn-sm ms-auto"><i class="bi bi-plus-circle me-2"></i>Lập báo giá</a>
-</div>
-{% if quotations %}
-{% for q in quotations %}
-<div class="card mb-3">
-    <div class="card-header d-flex justify-content-between">
-        <span><i class="bi bi-file-earmark-text me-2"></i>Báo giá #{{ q.pk }} – {{ q.get_kind_display }}</span>
-        <span class="status-chip" data-status="{{ q.status }}">{{ q.get_status_display }}</span>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Phiếu {{ order.code }}
+        </a>
+        <h1 class="h4 fw-bold mb-0">Danh sách Báo giá</h1>
+        <span class="badge bg-secondary">{{ order.vehicle.plate_normalized }}</span>
     </div>
-    <div class="card-body p-0">
-        <table class="table table-sm mb-0">
-            <thead><tr><th>Tên</th><th>Đơn vị</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
-            <tbody>
-                {% for line in q.lines.all %}
-                <tr>
-                    <td>{{ line.name_snapshot }}</td>
-                    <td>{{ line.unit_snapshot }}</td>
-                    <td>{{ line.quantity }}</td>
-                    <td>{{ line.unit_price|floatformat:0 }} ₫</td>
-                    <td class="fw-bold">{{ line.subtotal|floatformat:0 }} ₫</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-            <tfoot>
-                <tr class="table-light fw-bold">
-                    <td colspan="4" class="text-end">Tổng</td>
-                    <td>{{ q.total|floatformat:0 }} ₫</td>
-                </tr>
-            </tfoot>
-        </table>
-        <div class="p-3 d-flex gap-2">
-            {% if q.status == 'DRAFT' %}
-            <form method="post" action="{% url 'quotations:quotation_send' q.pk %}">{% csrf_token %}
-                <button class="btn btn-primary btn-sm">Gửi cho khách</button></form>
-            {% endif %}
+    {% if user.role in 'manager technician' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+    <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus-circle me-1"></i> Lập báo giá mới
+    </a>
+    {% endif %}
+</div>
+
+{% if quotations %}
+<div class="row g-4">
+    {% for q in quotations %}
+    <div class="col-12">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-spreadsheet fs-5"></i>
+                    <strong>Báo giá #{{ q.pk }}</strong>
+                    <span class="badge bg-light text-primary">{{ q.get_kind_display }}</span>
+                    <span class="badge bg-white bg-opacity-25">{{ q.lines.count }} hạng mục</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="status-chip status-{{ q.status|lower }}">{{ q.get_status_display }}</span>
+                    <a href="{% url 'quotations:quotation_detail' q.pk %}" class="btn btn-sm btn-light">
+                        <i class="bi bi-eye me-1"></i>Xem chi tiết
+                    </a>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 45px;">#</th>
+                                <th>Loại</th>
+                                <th>Hạng mục dịch vụ / Phụ tùng</th>
+                                <th>ĐVT</th>
+                                <th class="text-center">Số lượng</th>
+                                <th class="text-end">Đơn giá</th>
+                                <th class="text-end">Thành tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for line in q.lines.all %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+                                <td>
+                                    <span class="badge {% if line.kind_snapshot == 'SERVICE' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                        {{ line.kind_snapshot }}
+                                    </span>
+                                </td>
+                                <td class="fw-semibold">{{ line.name_snapshot }}</td>
+                                <td>{{ line.unit_snapshot }}</td>
+                                <td class="text-center fw-bold">{{ line.quantity }}</td>
+                                <td class="text-end price-text">{{ line.unit_price|vnd }} ₫</td>
+                                <td class="text-end fw-bold text-primary price-text">{{ line.subtotal|vnd }} ₫</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-3">Chưa có hạng mục nào.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot class="table-light">
+                            <tr class="fw-bold">
+                                <td colspan="6" class="text-end">TỔNG CỘNG:</td>
+                                <td class="text-end"><span class="price-badge price-badge-success fs-6">{{ q.total|vnd }} ₫</span></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                
+                <div class="p-3 bg-light d-flex justify-content-between align-items-center border-top">
+                    <small class="text-muted">
+                        <i class="bi bi-clock me-1"></i>Tạo lúc {{ q.created_at|date:"d/m/Y H:i" }} bởi {{ q.created_by.full_name }}
+                    </small>
+                    <div class="d-flex gap-2">
+                        {% if q.status == 'DRAFT' and user.role in 'manager technician' and q.lines.exists %}
+                        <form method="post" action="{% url 'quotations:quotation_send' q.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-primary btn-sm" data-confirm="Gửi báo giá này cho khách hàng?">
+                                <i class="bi bi-send-fill me-1"></i>Gửi cho khách
+                            </button>
+                        </form>
+                        {% endif %}
+                        <a href="{% url 'quotations:quotation_detail' q.pk %}" class="btn btn-outline-primary btn-sm">
+                            Mở báo giá <i class="bi bi-arrow-right ms-1"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
+    {% endfor %}
 </div>
-{% endfor %}
 {% else %}
-<div class="empty-state card p-5"><i class="bi bi-file-earmark empty-icon"></i><h5>Chưa có báo giá</h5></div>
+<div class="card p-5 text-center text-muted shadow-sm border-0">
+    <i class="bi bi-file-earmark-x fs-1 d-block mb-3 text-secondary opacity-50"></i>
+    <h5 class="fw-bold text-dark">Chưa có báo giá nào cho phiếu này</h5>
+    <p class="small text-muted mb-3">Kỹ thuật viên hoặc quản lý có thể lập báo giá để gửi cho khách hàng duyệt.</p>
+    {% if user.role in 'manager technician' and order.status != 'CANCELLED' and order.status != 'DELIVERED' %}
+    <div>
+        <a href="{% url 'quotations:quotation_create' order.pk %}" class="btn btn-primary btn-sm px-3">
+            <i class="bi bi-plus-circle me-1"></i>Lập báo giá ngay
+        </a>
+    </div>
+    {% endif %}
+</div>
 {% endif %}
 {% endblock %}

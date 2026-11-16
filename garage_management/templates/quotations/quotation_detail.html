@@ -2,54 +2,88 @@
 {% block title %}Báo giá #{{ quote.pk }} – Phiếu {{ quote.order.code }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<!-- Thanh tiêu đề & Nút thao tác chính -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div class="d-flex align-items-center gap-2">
         <a href="{% url 'workshop:order_detail' quote.order_id %}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left"></i> Phiếu {{ quote.order.code }}
+            <i class="bi bi-arrow-left me-1"></i>Phiếu {{ quote.order.code }}
         </a>
-        <h1 class="h4 fw-bold mb-0">Báo giá #{{ quote.pk }} ({{ quote.get_kind_display }})</h1>
+        <h1 class="h4 fw-bold mb-0">Báo giá #{{ quote.pk }}</h1>
+        <span class="badge bg-secondary">{{ quote.get_kind_display }}</span>
         <span class="status-chip status-{{ quote.status|lower }}">{{ quote.get_status_display }}</span>
     </div>
-    {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') and quote.lines.exists %}
-    <form method="post" action="{% url 'quotations:quotation_send' quote.pk %}">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-primary" data-confirm="Gửi báo giá này cho khách hàng? Bản gửi sẽ trở thành bất biến.">
-            <i class="bi bi-send-fill me-1"></i> Gửi báo giá cho khách
-        </button>
-    </form>
-    {% endif %}
+    
+    <div class="d-flex align-items-center gap-2">
+        {% if quote.status == 'DRAFT' and user.role in 'manager technician' and quote.lines.exists %}
+        <form method="post" action="{% url 'quotations:quotation_send' quote.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary" data-confirm="Gửi báo giá này cho khách hàng? Bản gửi sẽ trở thành bất biến.">
+                <i class="bi bi-send-fill me-1"></i> Gửi báo giá cho khách
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 4 Thẻ chỉ số tổng quan (Metric KPI Cards) TO RÕ & DỄ NHÌN -->
+<div class="row g-3 mb-4">
+    <!-- Tổng tiền -->
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card stat-primary p-3 p-md-4 shadow-sm h-100">
+            <div class="stat-icon text-primary"><i class="bi bi-cash-stack fs-1"></i></div>
+            <div class="stat-value text-primary fs-3 fw-bold price-text" id="cardTotalDisplay">{{ quote.total|vnd }} ₫</div>
+            <div class="stat-label fw-bold mt-1">
+                {% if quote.status == 'PENDING' %}TỔNG TẠM TÍNH (ĐANG CHỌN)
+                {% elif quote.status == 'ACCEPTED' %}TỔNG TIỀN ĐÃ DUYỆT
+                {% else %}TỔNG TIỀN DỰ KIẾN{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Số hạng mục -->
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card stat-info p-3 p-md-4 shadow-sm h-100">
+            <div class="stat-icon text-info"><i class="bi bi-card-checklist fs-1"></i></div>
+            <div class="stat-value text-dark fs-2 fw-bold">{{ quote.lines.count }}</div>
+            <div class="stat-label fw-bold mt-1">HẠNG MỤC THI CÔNG</div>
+        </div>
+    </div>
+
+    <!-- Xe & Khách hàng -->
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card stat-success p-3 p-md-4 shadow-sm h-100">
+            <div class="stat-icon text-success"><i class="bi bi-car-front-fill fs-1"></i></div>
+            <div class="stat-value mb-1">
+                <span class="license-plate-badge">{{ quote.order.vehicle.plate_normalized }}</span>
+            </div>
+            <div class="stat-label text-truncate fw-bold text-dark fs-6 mt-1" title="{{ quote.order.customer.full_name }} ({{ quote.order.vehicle.brand }} {{ quote.order.vehicle.model }})">
+                {{ quote.order.vehicle.brand }} {{ quote.order.vehicle.model }} • {{ quote.order.customer.full_name }}
+            </div>
+        </div>
+    </div>
+
+    <!-- Trạng thái & Loại -->
+    <div class="col-sm-6 col-lg-3">
+        <div class="stat-card stat-warning p-3 p-md-4 shadow-sm h-100">
+            <div class="stat-icon">
+                {% if quote.status == 'ACCEPTED' %}<i class="bi bi-check-circle-fill text-success fs-1"></i>
+                {% elif quote.status == 'PENDING' %}<i class="bi bi-clock-history text-warning fs-1"></i>
+                {% elif quote.status == 'REJECTED' %}<i class="bi bi-x-circle-fill text-danger fs-1"></i>
+                {% else %}<i class="bi bi-pencil-square text-secondary fs-1"></i>{% endif %}
+            </div>
+            <div class="stat-value fs-4 fw-bold text-dark">{{ quote.get_status_display }}</div>
+            <div class="stat-label fw-bold mt-1 text-primary">{{ quote.get_kind_display|upper }}</div>
+        </div>
+    </div>
 </div>
 
 <div class="row g-4 mb-4">
+    <!-- Cột trái: Quyết định báo giá & Thông tin chi tiết phiếu -->
     <div class="col-lg-4">
-        <div class="card mb-3">
-            <div class="card-header"><i class="bi bi-info-circle me-2"></i>Thông tin chung</div>
-            <div class="card-body">
-                <table class="table table-borderless small mb-0">
-                    <tr><th class="text-white">Xe</th><td class="fw-bold">{{ quote.order.vehicle.plate_normalized }}</td></tr>
-                    <tr><th class="text-white">Khách hàng</th><td>{{ quote.order.customer.full_name }} ({{ quote.order.customer.phone }})</td></tr>
-                    <tr><th class="text-white">Người lập</th><td>{{ quote.created_by.full_name }}</td></tr>
-                    <tr><th class="text-white">Thời điểm tạo</th><td>{{ quote.created_at|date:"d/m/Y H:i" }}</td></tr>
-                    {% if quote.sent_at %}
-                    <tr><th class="text-white">Thời điểm gửi</th><td>{{ quote.sent_at|date:"d/m/Y H:i" }}</td></tr>
-                    {% endif %}
-                    {% if quote.decided_at %}
-                    <tr><th class="text-white">Quyết định lúc</th><td>{{ quote.decided_at|date:"d/m/Y H:i" }}</td></tr>
-                    <tr><th class="text-white">Người quyết định</th><td>{{ quote.decided_by.full_name }}</td></tr>
-                    <tr><th class="text-white">Kênh</th><td>{{ quote.get_decision_channel_display|default:quote.decision_channel }}</td></tr>
-                    {% if quote.confirmed_person %}
-                    <tr><th class="text-white">Người xác nhận</th><td>{{ quote.confirmed_person }}</td></tr>
-                    {% endif %}
-                    {% if quote.decision_note %}
-                    <tr><th class="text-white">Ghi chú</th><td>{{ quote.decision_note }}</td></tr>
-                    {% endif %}
-                    {% endif %}
-                </table>
-            </div>
-        </div>
 
         {% if quote.status == 'PENDING' %}
-        <div class="card border-warning">
+        <!-- 1. Quyết định báo giá (Đưa lên đầu cột trái khi đang chờ duyệt) -->
+        <div class="card border-warning shadow-sm mb-3">
             <div class="card-header bg-warning bg-opacity-10 fw-bold">
                 <i class="bi bi-check2-circle me-2"></i>Quyết định báo giá
             </div>
@@ -58,14 +92,14 @@
                 <div class="alert alert-info py-2 px-3 small mb-3">
                     <i class="bi bi-info-circle me-1"></i><strong>Quyền lợi của bạn:</strong> Bạn có thể bỏ tích những hạng mục chưa cần thiết ở bảng bên phải. Gara sẽ chỉ thực hiện và tính tiền những dịch vụ bạn đã chọn.
                 </div>
-                <div class="mb-3 p-2 bg-light rounded border">
+                <div class="mb-3 p-3 bg-light rounded border">
                     <div class="d-flex justify-content-between small text-muted">
                         <span>Đã chọn:</span>
                         <span class="fw-bold text-dark"><span id="selectedCount">{{ quote.lines.count }}</span> / {{ quote.lines.count }} mục</span>
                     </div>
-                    <div class="d-flex justify-content-between small mt-1">
+                    <div class="d-flex justify-content-between align-items-center small mt-2 pt-2 border-top">
                         <span class="fw-semibold">Tổng tạm tính:</span>
-                        <span class="fw-bold text-success fs-6"><span id="displaySelectedTotal">{{ quote.total|floatformat:0 }}</span> ₫</span>
+                        <span class="price-badge price-badge-success"><span id="displaySelectedTotal">{{ quote.total|vnd }}</span> ₫</span>
                     </div>
                 </div>
                 <div class="d-flex flex-column gap-2">
@@ -73,11 +107,11 @@
                         {% csrf_token %}
                         <input type="hidden" name="decision" value="ACCEPTED">
                         <input type="hidden" name="channel" value="PORTAL">
-                        <button type="submit" class="btn btn-success w-100" id="btnAcceptQuote" data-confirm="Bạn xác nhận đồng ý sửa chữa các hạng mục đã chọn?">
-                            <i class="bi bi-check-lg me-1"></i> Đồng ý sửa chữa (<span id="btnTotalText">{{ quote.total|floatformat:0 }} ₫</span>)
+                        <button type="submit" class="btn btn-success w-100 py-2 fw-semibold" id="btnAcceptQuote" data-confirm="Bạn xác nhận đồng ý sửa chữa các hạng mục đã chọn?">
+                            <i class="bi bi-check-lg me-1"></i> Đồng ý sửa chữa (<span id="btnTotalText">{{ quote.total|vnd }} ₫</span>)
                         </button>
                     </form>
-                    <button class="btn btn-outline-danger w-100" type="button" data-bs-toggle="collapse" data-bs-target="#rejectCollapse">
+                    <button class="btn btn-outline-danger w-100 btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#rejectCollapse">
                         <i class="bi bi-x-lg me-1"></i> Từ chối toàn bộ báo giá
                     </button>
                     <div class="collapse mt-2" id="rejectCollapse">
@@ -92,16 +126,16 @@
                     </div>
                 </div>
 
-                {% elif user.role == 'manager' %}
+                {% elif user.role in 'manager technician' %}
                 <p class="small text-muted mb-2"><i class="bi bi-telephone me-1"></i>Ghi nhận xác nhận trực tiếp từ khách hàng (qua điện thoại / tại quầy):</p>
-                <div class="mb-3 p-2 bg-light rounded border">
+                <div class="mb-3 p-3 bg-light rounded border">
                     <div class="d-flex justify-content-between small text-muted">
                         <span>Hạng mục khách chọn:</span>
                         <span class="fw-bold text-dark"><span id="selectedCountMgr">{{ quote.lines.count }}</span> / {{ quote.lines.count }} mục</span>
                     </div>
-                    <div class="d-flex justify-content-between small mt-1">
+                    <div class="d-flex justify-content-between align-items-center small mt-2 pt-2 border-top">
                         <span class="fw-semibold">Tổng tiền khách duyệt:</span>
-                        <span class="fw-bold text-success fs-6"><span id="displaySelectedTotalMgr">{{ quote.total|floatformat:0 }}</span> ₫</span>
+                        <span class="price-badge price-badge-success"><span id="displaySelectedTotalMgr">{{ quote.total|vnd }}</span> ₫</span>
                     </div>
                 </div>
                 <form method="post" action="{% url 'quotations:quotation_decide' quote.pk %}" id="managerAcceptForm">
@@ -115,9 +149,9 @@
                         <label class="form-label small fw-semibold">Ghi chú xác nhận:</label>
                         <input type="text" name="note" class="form-control form-control-sm" placeholder="VD: Khách bỏ bớt một số mục chưa cần">
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="submit" name="decision" value="ACCEPTED" class="btn btn-success btn-sm flex-grow-1" id="btnManagerAccept" data-confirm="Xác nhận khách hàng đã đồng ý các hạng mục đã chọn?">
-                            <i class="bi bi-check-circle me-1"></i>Khách đồng ý (<span id="btnMgrTotalText">{{ quote.total|floatformat:0 }} ₫</span>)
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" name="decision" value="ACCEPTED" class="btn btn-success btn-sm flex-grow-1 py-2 fw-semibold" id="btnManagerAccept" data-confirm="Xác nhận khách hàng đã đồng ý các hạng mục đã chọn?">
+                            <i class="bi bi-check-circle me-1"></i>Khách đồng ý (<span id="btnMgrTotalText">{{ quote.total|vnd }} ₫</span>)
                         </button>
                         <button type="submit" name="decision" value="REJECTED" class="btn btn-outline-danger btn-sm" data-confirm="Xác nhận khách từ chối báo giá?">
                             Khách từ chối
@@ -128,12 +162,92 @@
             </div>
         </div>
         {% endif %}
+
+        <!-- 2. Thông tin chung & Lịch sử duyệt -->
+        <div class="card mb-3 shadow-sm border-0">
+            <div class="card-header bg-primary text-white fw-bold py-3">
+                <i class="bi bi-info-circle me-2"></i>Thông tin chung báo giá
+            </div>
+            <div class="card-body p-3">
+                <ul class="list-group list-group-flush mb-0">
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-car-front me-2 text-primary"></i>Biển số xe</span>
+                        <span class="license-plate-badge py-1 px-2">{{ quote.order.vehicle.plate_normalized }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-speedometer2 me-2 text-primary"></i>Dòng xe</span>
+                        <span class="fw-bold text-dark">{{ quote.order.vehicle.brand }} {{ quote.order.vehicle.model }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-person me-2 text-primary"></i>Khách hàng</span>
+                        <span class="fw-bold text-dark">{{ quote.order.customer.full_name }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-telephone me-2 text-primary"></i>Số điện thoại</span>
+                        <span class="fw-semibold text-dark">{{ quote.order.customer.phone }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-person-badge me-2 text-primary"></i>Người lập</span>
+                        <span class="fw-semibold text-dark">{{ quote.created_by.full_name }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-clock-history me-2 text-primary"></i>Thời điểm tạo</span>
+                        <span class="text-dark">{{ quote.created_at|date:"d/m/Y H:i" }}</span>
+                    </li>
+                    {% if quote.sent_at %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-send me-2 text-primary"></i>Thời điểm gửi</span>
+                        <span class="text-dark">{{ quote.sent_at|date:"d/m/Y H:i" }}</span>
+                    </li>
+                    {% endif %}
+                    {% if quote.decided_at %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-calendar-check me-2 text-primary"></i>Quyết định lúc</span>
+                        <span class="text-dark">{{ quote.decided_at|date:"d/m/Y H:i" }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-check2-circle me-2 text-primary"></i>Người duyệt</span>
+                        <span class="fw-bold text-dark">{{ quote.decided_by.full_name }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-broadcast me-2 text-primary"></i>Kênh duyệt</span>
+                        <span class="badge bg-light text-dark border">{{ quote.get_decision_channel_display|default:quote.decision_channel }}</span>
+                    </li>
+                    {% if quote.confirmed_person %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold"><i class="bi bi-person-check me-2 text-primary"></i>Người xác nhận</span>
+                        <span class="fw-bold text-dark">{{ quote.confirmed_person }}</span>
+                    </li>
+                    {% endif %}
+                    {% if quote.decision_note %}
+                    <li class="list-group-item py-2 px-0 border-bottom">
+                        <span class="text-muted fw-semibold d-block mb-1"><i class="bi bi-chat-left-text me-2 text-primary"></i>Ghi chú:</span>
+                        <span class="text-dark small bg-light p-2 rounded d-block border">{{ quote.decision_note }}</span>
+                    </li>
+                    {% endif %}
+                    {% endif %}
+                </ul>
+                <div class="mt-3 d-grid gap-2">
+                    {% if quote.status == 'ACCEPTED' or quote.status == 'PENDING' %}
+                    <a href="{% url 'payments:customer_deposit' quote.order_id %}" class="btn btn-success btn-sm w-100 py-2 fw-bold shadow-sm">
+                        <i class="bi bi-bank2 me-1"></i> Đặt cọc trước ~30% (Chuyển khoản)
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'workshop:order_detail' quote.order_id %}" class="btn btn-outline-secondary btn-sm w-100 py-2 fw-semibold">
+                        <i class="bi bi-arrow-left me-1"></i> Quay lại phiếu sửa chữa {{ quote.order.code }}
+                    </a>
+                </div>
+            </div>
+        </div>
+
     </div>
 
+    <!-- Cột phải: Chi tiết các hạng mục & Danh mục chọn nhanh -->
     <div class="col-lg-8">
-        <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-card-checklist me-2"></i>Chi tiết các hạng mục báo giá</span>
+        <!-- 1. Bảng chi tiết các hạng mục báo giá -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-card-checklist me-2"></i>Hạng mục báo giá</span>
                 <span class="badge bg-secondary">{{ quote.lines.count }} hạng mục</span>
             </div>
             <div class="card-body p-0">
@@ -146,17 +260,17 @@
                                     <input type="checkbox" id="selectAllCheckbox" checked title="Chọn / Bỏ chọn tất cả" class="form-check-input" style="cursor: pointer;">
                                 </th>
                                 {% elif quote.status == 'ACCEPTED' %}
-                                <th class="text-center" style="width: 95px;">Trạng thái</th>
+                                <th class="text-center" style="width: 105px;">Trạng thái</th>
                                 {% endif %}
-                                <th>#</th>
-                                <th>Loại</th>
+                                <th style="width: 45px;">#</th>
+                                <th style="width: 90px;">Loại</th>
                                 <th>Mã & Tên dịch vụ / Phụ tùng</th>
-                                <th>ĐVT</th>
-                                <th class="text-center">Số lượng</th>
-                                <th class="text-end">Đơn giá</th>
-                                <th class="text-end">Thành tiền</th>
-                                {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}
-                                <th class="text-center" style="width: 60px;">Xóa</th>
+                                <th style="width: 70px;">ĐVT</th>
+                                <th class="text-center" style="width: 110px;">Số lượng</th>
+                                <th class="text-end" style="width: 130px;">Đơn giá</th>
+                                <th class="text-end" style="width: 130px;">Thành tiền</th>
+                                {% if quote.status == 'DRAFT' and user.role in 'manager technician' %}
+                                <th class="text-center" style="width: 50px;">Xóa</th>
                                 {% endif %}
                             </tr>
                         </thead>
@@ -165,10 +279,19 @@
                             <tr class="line-row {% if quote.status == 'ACCEPTED' and not line.is_accepted %}table-light opacity-50{% endif %}" id="row_{{ line.pk }}">
                                 {% if quote.status == 'PENDING' %}
                                 <td class="text-center">
-                                    {% if user.role == 'customer' %}
-                                    <input type="checkbox" name="accepted_lines" value="{{ line.pk }}" checked form="acceptForm" class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" id="chk_{{ line.pk }}" style="cursor: pointer;">
-                                    {% elif user.role == 'manager' or user.role == 'technician' %}
-                                    <input type="checkbox" name="accepted_lines" value="{{ line.pk }}" checked form="managerAcceptForm" class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" id="chk_{{ line.pk }}" style="cursor: pointer;">
+                                    {% if line.is_mandatory %}
+                                        {% if user.role == 'customer' %}
+                                        <input type="hidden" name="accepted_lines" value="{{ line.pk }}" form="acceptForm">
+                                        {% elif user.role in 'manager technician' %}
+                                        <input type="hidden" name="accepted_lines" value="{{ line.pk }}" form="managerAcceptForm">
+                                        {% endif %}
+                                        <input type="checkbox" checked disabled class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" data-mandatory="1" id="chk_{{ line.pk }}" title="Hạng mục bắt buộc thực hiện">
+                                    {% else %}
+                                        {% if user.role == 'customer' %}
+                                        <input type="checkbox" name="accepted_lines" value="{{ line.pk }}" checked form="acceptForm" class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" data-mandatory="0" id="chk_{{ line.pk }}" style="cursor: pointer;">
+                                        {% elif user.role in 'manager technician' %}
+                                        <input type="checkbox" name="accepted_lines" value="{{ line.pk }}" checked form="managerAcceptForm" class="form-check-input line-select-checkbox" data-price="{{ line.line_total }}" data-mandatory="0" id="chk_{{ line.pk }}" style="cursor: pointer;">
+                                        {% endif %}
                                     {% endif %}
                                 </td>
                                 {% elif quote.status == 'ACCEPTED' %}
@@ -187,41 +310,38 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="fw-semibold {% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-decoration-line-through text-muted{% endif %}">{{ line.name_snapshot }}</div>
-                                    <small class="text-muted">{{ line.code_snapshot }}</small>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <span class="fw-semibold {% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-decoration-line-through text-muted{% endif %}">{{ line.name_snapshot }}</span>
+                                        {% if line.is_mandatory %}
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.7rem;">Bắt buộc</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border" style="font-size: 0.7rem;">Tùy chọn</span>
+                                        {% endif %}
+                                    </div>
+                                    <small class="text-muted"><code>{{ line.code_snapshot }}</code></small>
                                 </td>
-                                <td>{{ line.unit_snapshot }}</td>
+                                <td><span class="badge bg-light text-dark border">{{ line.unit_snapshot }}</span></td>
                                 <td class="text-center">
-                                    {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}
+                                    {% if quote.status == 'DRAFT' and user.role in 'manager technician' %}
                                     <form method="post" action="{% url 'quotations:quotation_update_line' quote.pk line.pk %}" class="d-inline-flex align-items-center justify-content-center">
                                         {% csrf_token %}
-                                        <input type="number" name="quantity" value="{{ line.quantity }}" min="1" class="form-control form-control-sm text-center py-0 px-1 fw-bold" style="width: 55px;" onchange="this.form.submit()" title="Thay đổi số lượng (Enter hoặc rời chuột để lưu)">
+                                        <input type="number" name="quantity" value="{{ line.quantity }}" min="1" class="form-control form-control-sm text-center py-1 px-1 fw-bold shadow-sm" style="width: 65px;" onchange="this.form.submit()" title="Thay đổi số lượng (Enter để lưu)">
                                     </form>
                                     {% else %}
                                     <span class="fw-bold">{{ line.quantity }}</span>
                                     {% endif %}
                                 </td>
-                                <td class="text-end">
-                                    {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}
-                                    <form method="post" action="{% url 'quotations:quotation_update_line' quote.pk line.pk %}" class="d-inline-flex align-items-center justify-content-end">
-                                        {% csrf_token %}
-                                        <div class="input-group input-group-sm" style="width: 120px;">
-                                            <input type="number" name="unit_price" value="{{ line.unit_price|floatformat:0 }}" min="0" step="1000" class="form-control form-control-sm text-end py-0 px-1 fw-semibold" onchange="this.form.submit()" title="Chỉnh sửa đơn giá nếu cần (Enter hoặc rời chuột để lưu)">
-                                            <span class="input-group-text py-0 px-1 small">₫</span>
-                                        </div>
-                                    </form>
-                                    {% else %}
-                                    <span>{{ line.unit_price|floatformat:0 }} ₫</span>
-                                    {% endif %}
+                                <td class="text-end text-nowrap">
+                                    <span class="price-text fw-semibold text-secondary">{{ line.unit_price|vnd }} ₫</span>
                                 </td>
-                                <td class="text-end fw-bold {% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-muted text-decoration-line-through{% else %}text-primary{% endif %}">
-                                    {{ line.line_total|floatformat:0 }} ₫
+                                <td class="text-end {% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-muted text-decoration-line-through{% else %}fw-bold text-primary{% endif %} price-text">
+                                    {{ line.line_total|vnd }} ₫
                                 </td>
-                                {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}
+                                {% if quote.status == 'DRAFT' and user.role in 'manager technician' %}
                                 <td class="text-center">
                                     <form method="post" action="{% url 'quotations:quotation_remove_line' quote.pk line.pk %}" style="display:inline;">
                                         {% csrf_token %}
-                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa dòng" data-confirm="Xóa hạng mục này?">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Xóa dòng" data-confirm="Xóa hạng mục này?">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -230,39 +350,44 @@
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="9" class="text-center py-4 text-muted">
-                                    <i class="bi bi-cart-x fs-3 d-block mb-2"></i>
-                                    Chưa có hạng mục nào trong báo giá. Hãy chọn dịch vụ hoặc linh kiện ở bảng bên dưới.
+                                <td colspan="9" class="text-center py-5 text-muted">
+                                    <i class="bi bi-cart-x fs-1 d-block mb-2 text-primary opacity-50"></i>
+                                    <span class="fw-semibold">Chưa có hạng mục nào trong báo giá.</span>
+                                    <p class="small text-muted mt-1">Hãy chọn dịch vụ hoặc linh kiện từ bảng bên dưới để thêm vào báo giá.</p>
                                 </td>
                             </tr>
                             {% endfor %}
                         </tbody>
-                        <tfoot class="table-light">
+                        <tfoot class="table-light border-top">
                             {% if quote.status == 'PENDING' %}
                             <tr>
-                                <td colspan="{% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}7{% else %}6{% endif %}" class="text-end text-muted small">TỔNG TOÀN BỘ BAN ĐẦU:</td>
-                                <td class="text-end text-muted small">{{ quote.raw_total|floatformat:0 }} ₫</td>
+                                <td colspan="7" class="text-end text-muted small py-2">TỔNG TOÀN BỘ BAN ĐẦU:</td>
+                                <td class="text-end text-muted small text-nowrap py-2 price-text">{{ quote.raw_total|vnd }} ₫</td>
                             </tr>
-                            <tr class="fw-bold fs-6">
-                                <td colspan="{% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}7{% else %}6{% endif %}" class="text-end">TỔNG MỤC ĐƯỢC CHỌN:</td>
-                                <td class="text-end text-success fs-5"><span id="tableSelectedTotal">{{ quote.total|floatformat:0 }}</span> ₫</td>
+                            <tr class="fw-bold">
+                                <td colspan="7" class="text-end py-3 fs-6">TỔNG MỤC ĐÃ CHỌN:</td>
+                                <td class="text-end text-nowrap py-3"><span class="price-badge price-badge-success fs-5"><span id="tableSelectedTotal">{{ quote.total|vnd }}</span> ₫</span></td>
                             </tr>
                             {% elif quote.status == 'ACCEPTED' %}
                             {% if quote.raw_total != quote.total %}
                             <tr>
-                                <td colspan="6" class="text-end text-muted small">Tổng dự tính ban đầu:</td>
-                                <td class="text-end text-muted small text-decoration-line-through">{{ quote.raw_total|floatformat:0 }} ₫</td>
+                                <td colspan="7" class="text-end text-muted small py-2">Tổng dự tính ban đầu:</td>
+                                <td class="text-end text-muted small text-decoration-line-through text-nowrap py-2 price-text">{{ quote.raw_total|vnd }} ₫</td>
                             </tr>
                             {% endif %}
-                            <tr class="fw-bold fs-6">
-                                <td colspan="6" class="text-end">TỔNG TIỀN ĐÃ DUYỆT:</td>
-                                <td class="text-end text-success fs-5">{{ quote.total|floatformat:0 }} ₫</td>
+                            <tr class="fw-bold">
+                                <td colspan="7" class="text-end py-3 fs-6">TỔNG TIỀN ĐÃ DUYỆT:</td>
+                                <td class="text-end text-nowrap py-3"><span class="price-badge price-badge-success fs-5">{{ quote.total|vnd }} ₫</span></td>
+                            </tr>
+                            {% elif quote.status == 'DRAFT' and user.role in 'manager technician' %}
+                            <tr class="fw-bold">
+                                <td colspan="7" class="text-end py-3 fs-6">TỔNG CỘNG:</td>
+                                <td class="text-end text-nowrap py-3"><span class="price-badge price-badge-success fs-5">{{ quote.total|vnd }} ₫</span></td>
                             </tr>
                             {% else %}
-                            <tr class="fw-bold fs-6">
-                                <td colspan="{% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}6{% else %}5{% endif %}" class="text-end">TỔNG CỘNG:</td>
-                                <td class="text-end text-success fs-5">{{ quote.total|floatformat:0 }} ₫</td>
-                                {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') %}<td></td>{% endif %}
+                            <tr class="fw-bold">
+                                <td colspan="6" class="text-end py-3 fs-6">TỔNG CỘNG:</td>
+                                <td class="text-end text-nowrap py-3"><span class="price-badge price-badge-success fs-5">{{ quote.total|vnd }} ₫</span></td>
                             </tr>
                             {% endif %}
                         </tfoot>
@@ -270,30 +395,47 @@
                 </div>
             </div>
         </div>
+    </div>
+</div>
 
-        {% if quote.status == 'DRAFT' and (user.role == 'manager' or user.role == 'technician') and catalog_items %}
-        <!-- Bộ chọn Dịch vụ & Linh kiện trực quan cho KTV / Quản lý -->
-        <div class="card border-primary shadow-sm mb-4">
-            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <span class="fw-semibold">
-                    <i class="bi bi-tools me-2"></i>Chọn Dịch vụ & Linh kiện / Phụ tùng vào báo giá
+{% if quote.status == 'DRAFT' and user.role in 'manager technician' and catalog_items %}
+<!-- Bộ chọn Dịch vụ & Linh kiện mở rộng TO & RỘNG RÃI (Full Width col-12) -->
+<div class="row mb-5">
+    <div class="col-12">
+        <div class="card catalog-picker-card shadow border-0">
+            <!-- Header nổi bật, chữ to rõ -->
+            <div class="card-header catalog-picker-header text-white d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-tools fs-4 text-white"></i>
+                    <span class="fw-bold fs-5 text-white">
+                        Chọn Dịch vụ & Linh kiện / Phụ tùng vào báo giá
+                    </span>
+                </div>
+                <span class="badge bg-white text-dark fw-bold px-3 py-2 shadow-sm fs-6">
+                    <i class="bi bi-box-seam me-1 text-primary"></i>{{ catalog_items.count }} hạng mục sẵn sàng
                 </span>
-                <span class="badge bg-light text-primary">{{ catalog_items.count }} hạng mục sẵn sàng</span>
             </div>
-            <div class="card-body">
-                <!-- Thanh công cụ tìm kiếm và lọc -->
-                <div class="row g-2 mb-3 align-items-center">
-                    <div class="col-md-6">
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                            <input type="text" id="catalogSearchInput" class="form-control" placeholder="Tìm theo tên hoặc mã (nhớt, phanh, bugi, lọc, cân chỉnh)...">
-                            <button class="btn btn-outline-secondary" type="button" id="btnClearSearch"><i class="bi bi-x-lg"></i></button>
+            
+            <div class="card-body p-3 p-md-4">
+                <!-- Thanh công cụ tìm kiếm và lọc TO RÕ RÀNG -->
+                <div class="row g-3 mb-4 align-items-center">
+                    <div class="col-lg-6 col-md-12">
+                        <div class="input-group input-group-lg shadow-sm">
+                            <span class="input-group-text bg-white text-primary border-end-0 pe-2"><i class="bi bi-search fs-5"></i></span>
+                            <input type="text" id="catalogSearchInput" class="form-control catalog-search-lg border-start-0" placeholder="Tìm theo tên hoặc mã (nhớt, phanh, bugi, lọc, cân chỉnh)...">
+                            <button class="btn btn-outline-secondary" type="button" id="btnClearSearch" title="Xóa tìm kiếm"><i class="bi bi-x-lg"></i></button>
                         </div>
                     </div>
-                    <div class="col-md-6 d-flex justify-content-md-end gap-1 flex-wrap">
-                        <button type="button" class="btn btn-sm btn-outline-secondary active catalog-filter-btn" data-filter="ALL">Tất cả</button>
-                        <button type="button" class="btn btn-sm btn-outline-info text-dark catalog-filter-btn" data-filter="SERVICE"><i class="bi bi-wrench me-1"></i>Dịch vụ</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary catalog-filter-btn" data-filter="PART"><i class="bi bi-gear-wide-connected me-1"></i>Linh kiện / Phụ tùng</button>
+                    <div class="col-lg-6 col-md-12 d-flex justify-content-lg-end gap-2 flex-wrap">
+                        <button type="button" class="btn catalog-filter-btn active" data-filter="ALL">
+                            <i class="bi bi-grid-fill me-1"></i>Tất cả
+                        </button>
+                        <button type="button" class="btn catalog-filter-btn" data-filter="SERVICE">
+                            <i class="bi bi-wrench me-1 text-primary"></i>Dịch vụ
+                        </button>
+                        <button type="button" class="btn catalog-filter-btn" data-filter="PART">
+                            <i class="bi bi-gear-wide-connected me-1 text-primary"></i>Linh kiện / Phụ tùng
+                        </button>
                     </div>
                 </div>
 
@@ -301,58 +443,76 @@
                 <form method="post" action="{% url 'quotations:quotation_add_multiple_lines' quote.pk %}" id="batchAddForm">
                     {% csrf_token %}
                     
-                    <div class="alert alert-primary py-2 px-3 small d-flex justify-content-between align-items-center mb-2" id="batchActionBar" style="display: none;">
-                        <span><i class="bi bi-check2-square me-1"></i>Đã chọn <strong><span id="batchCountBadge">0</span></strong> mục.</span>
-                        <button type="submit" class="btn btn-success btn-sm fw-semibold">
-                            <i class="bi bi-plus-circle me-1"></i> Thêm tất cả mục đã chọn vào báo giá
+                    <!-- Alert hành động hàng loạt nổi bật -->
+                    <div class="catalog-batch-bar d-none justify-content-between align-items-center mb-3 flex-wrap gap-3 shadow" id="batchActionBar">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-check2-circle text-primary fs-3"></i>
+                            <span class="fw-bold fs-6 text-dark">
+                                Đã chọn <span class="badge bg-primary fs-6 px-3 py-1 text-white shadow-sm" id="batchCountBadge">0</span> hạng mục sẵn sàng thêm
+                            </span>
+                        </div>
+                        <button type="submit" class="btn btn-success btn-lg fw-bold px-4 py-2 shadow">
+                            <i class="bi bi-plus-circle-fill me-2"></i>Thêm tất cả mục đã chọn vào báo giá
                         </button>
                     </div>
 
-                    <div class="table-responsive" style="max-height: 440px; overflow-y: auto;">
-                        <table class="table table-hover table-sm align-middle mb-0" id="catalogTable">
-                            <thead class="table-light sticky-top">
+                    <!-- Bảng Danh mục Dịch vụ & Linh kiện To Rõ -->
+                    <div class="table-responsive rounded-3 border" style="max-height: 540px; overflow-y: auto;">
+                        <table class="table catalog-table align-middle" id="catalogTable">
+                            <thead class="sticky-top">
                                 <tr>
-                                    <th style="width: 35px;" class="text-center">
-                                        <input type="checkbox" id="checkAllCatalog" class="form-check-input" title="Chọn tất cả">
+                                    <th style="width: 55px;" class="text-center">
+                                        <input type="checkbox" id="checkAllCatalog" class="form-check-input catalog-check-lg" title="Chọn tất cả">
                                     </th>
-                                    <th>Loại</th>
-                                    <th>Mã</th>
-                                    <th>Tên Dịch vụ / Linh kiện</th>
-                                    <th>ĐVT</th>
-                                    <th class="text-end">Đơn giá niêm yết</th>
-                                    <th class="text-center" style="width: 120px;">Số lượng</th>
-                                    <th class="text-end" style="width: 90px;">Thao tác</th>
+                                    <th style="width: 140px;">Phân loại</th>
+                                    <th style="width: 160px;">Mã định danh</th>
+                                    <th>Tên Dịch vụ & Linh kiện / Phụ tùng</th>
+                                    <th style="width: 95px;" class="text-center">ĐVT</th>
+                                    <th class="text-end text-nowrap" style="width: 180px;">Đơn giá niêm yết</th>
+                                    <th class="text-center" style="width: 145px;">Số lượng</th>
+                                    <th class="text-end" style="width: 125px;">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for item in catalog_items %}
-                                <tr class="catalog-item-row" data-kind="{{ item.kind }}" data-code="{{ item.code|lower }}" data-name="{{ item.name|lower }}">
+                                <tr class="catalog-item-row" data-kind="{{ item.kind }}" data-mandatory="{% if item.is_mandatory %}1{% else %}0{% endif %}" data-code="{{ item.code|lower }}" data-name="{{ item.name|lower }}">
                                     <td class="text-center">
-                                        <input type="checkbox" name="selected_catalog_ids" value="{{ item.pk }}" class="form-check-input catalog-item-check" id="cat_cb_{{ item.pk }}" style="cursor: pointer;">
+                                        <input type="checkbox" name="selected_catalog_ids" value="{{ item.pk }}" class="form-check-input catalog-item-check catalog-check-lg" id="cat_cb_{{ item.pk }}">
                                     </td>
                                     <td>
-                                        <span class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-primary{% endif %}">
-                                            {{ item.get_kind_display }}
+                                        <span class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-primary text-white{% endif %} fs-6 px-3 py-2 fw-bold">
+                                            <i class="bi {% if item.kind == 'SERVICE' %}bi-wrench{% else %}bi-gear-wide-connected{% endif %} me-1"></i>{{ item.get_kind_display }}
                                         </span>
                                     </td>
-                                    <td><code class="small text-muted">{{ item.code }}</code></td>
                                     <td>
-                                        <label for="cat_cb_{{ item.pk }}" class="fw-semibold text-dark mb-0 d-block" style="cursor: pointer;">
+                                        <span class="catalog-code-chip">{{ item.code }}</span>
+                                    </td>
+                                    <td>
+                                        <label for="cat_cb_{{ item.pk }}" class="catalog-item-name mb-0 d-inline-block me-2" style="cursor: pointer;">
                                             {{ item.name }}
                                         </label>
+                                        {% if item.is_mandatory %}
+                                        <span class="badge bg-danger"><i class="bi bi-shield-exclamation me-1"></i>Bắt buộc</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary">Tùy chọn</span>
+                                        {% endif %}
                                     </td>
-                                    <td><span class="badge bg-light text-dark border">{{ item.unit }}</span></td>
-                                    <td class="text-end fw-bold text-success">{{ item.reference_price|floatformat:0 }} ₫</td>
                                     <td class="text-center">
-                                        <div class="input-group input-group-sm" style="width: 105px; margin: 0 auto;">
-                                            <button class="btn btn-outline-secondary py-0 px-2 btn-qty-minus" type="button">-</button>
-                                            <input type="number" name="quantity_{{ item.pk }}" value="1" min="1" class="form-control text-center py-0 px-1 item-qty-input">
-                                            <button class="btn btn-outline-secondary py-0 px-2 btn-qty-plus" type="button">+</button>
+                                        <span class="badge bg-light text-dark border fs-6 px-3 py-2 fw-semibold">{{ item.unit }}</span>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <span class="catalog-price-tag">{{ item.reference_price|vnd }} ₫</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="catalog-qty-stepper">
+                                            <button class="btn-qty btn-qty-minus" type="button" title="Giảm số lượng">-</button>
+                                            <input type="number" name="quantity_{{ item.pk }}" value="1" min="1" class="item-qty-input">
+                                            <button class="btn-qty btn-qty-plus" type="button" title="Tăng số lượng">+</button>
                                         </div>
                                     </td>
                                     <td class="text-end">
-                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-quick-add" data-id="{{ item.pk }}" title="Thêm mục này vào báo giá">
-                                            <i class="bi bi-plus-lg"></i> Thêm
+                                        <button type="button" class="btn btn-primary btn-quick-add text-nowrap fw-bold fs-6 py-2 px-3 shadow-sm" data-id="{{ item.pk }}" title="Thêm ngay mục này vào báo giá">
+                                            <i class="bi bi-plus-lg me-1"></i>Thêm
                                         </button>
                                     </td>
                                 </tr>
@@ -370,120 +530,128 @@
                 </form>
             </div>
         </div>
-        {% endif %}
+    </div>
+</div>
+{% endif %}
 
-        <script>
-            document.addEventListener('DOMContentLoaded', function() {
-                // Xử lý bộ chọn Dịch vụ & Linh kiện (Catalog Picker)
-                const searchInput = document.getElementById('catalogSearchInput');
-                const clearSearchBtn = document.getElementById('btnClearSearch');
-                const filterBtns = document.querySelectorAll('.catalog-filter-btn');
-                const rows = document.querySelectorAll('.catalog-item-row');
-                const batchBar = document.getElementById('batchActionBar');
-                const batchCountBadge = document.getElementById('batchCountBadge');
-                const checkAll = document.getElementById('checkAllCatalog');
-                const catCheckboxes = document.querySelectorAll('.catalog-item-check');
-                let currentFilter = 'ALL';
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Xử lý bộ chọn Dịch vụ & Linh kiện (Catalog Picker)
+        const searchInput = document.getElementById('catalogSearchInput');
+        const clearSearchBtn = document.getElementById('btnClearSearch');
+        const filterBtns = document.querySelectorAll('.catalog-filter-btn');
+        const rows = document.querySelectorAll('.catalog-item-row');
+        const batchBar = document.getElementById('batchActionBar');
+        const batchCountBadge = document.getElementById('batchCountBadge');
+        const checkAll = document.getElementById('checkAllCatalog');
+        const catCheckboxes = document.querySelectorAll('.catalog-item-check');
+        let currentFilter = 'ALL';
 
-                function filterCatalog() {
-                    const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
-                    rows.forEach(function(row) {
-                        const kind = row.dataset.kind;
-                        const code = row.dataset.code;
-                        const name = row.dataset.name;
+        function filterCatalog() {
+            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+            rows.forEach(function(row) {
+                const kind = row.dataset.kind;
+                const code = row.dataset.code;
+                const name = row.dataset.name;
 
-                        const matchKind = (currentFilter === 'ALL' || kind === currentFilter);
-                        const matchQuery = (!query || code.includes(query) || name.includes(query));
+                const matchKind = (currentFilter === 'ALL' || kind === currentFilter);
+                const matchQuery = (!query || code.includes(query) || name.includes(query));
 
-                        row.style.display = (matchKind && matchQuery) ? '' : 'none';
-                    });
-                }
+                row.style.display = (matchKind && matchQuery) ? '' : 'none';
+            });
+        }
 
+        if (searchInput) {
+            searchInput.addEventListener('input', filterCatalog);
+        }
+        if (clearSearchBtn) {
+            clearSearchBtn.addEventListener('click', function() {
                 if (searchInput) {
-                    searchInput.addEventListener('input', filterCatalog);
+                    searchInput.value = '';
+                    filterCatalog();
                 }
-                if (clearSearchBtn) {
-                    clearSearchBtn.addEventListener('click', function() {
-                        if (searchInput) {
-                            searchInput.value = '';
-                            filterCatalog();
-                        }
-                    });
+            });
+        }
+
+        filterBtns.forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                filterBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                currentFilter = this.dataset.filter;
+                filterCatalog();
+            });
+        });
+
+        // Nút +/- số lượng
+        document.querySelectorAll('.btn-qty-minus').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const input = this.parentElement.querySelector('.item-qty-input');
+                if (input && parseInt(input.value) > 1) {
+                    input.value = parseInt(input.value) - 1;
                 }
-
-                filterBtns.forEach(function(btn) {
-                    btn.addEventListener('click', function() {
-                        filterBtns.forEach(b => b.classList.remove('active'));
-                        this.classList.add('active');
-                        currentFilter = this.dataset.filter;
-                        filterCatalog();
-                    });
-                });
-
-                // Nút +/- số lượng
-                document.querySelectorAll('.btn-qty-minus').forEach(function(btn) {
-                    btn.addEventListener('click', function() {
-                        const input = this.parentElement.querySelector('.item-qty-input');
-                        if (input && parseInt(input.value) > 1) {
-                            input.value = parseInt(input.value) - 1;
-                        }
-                    });
-                });
-                document.querySelectorAll('.btn-qty-plus').forEach(function(btn) {
-                    btn.addEventListener('click', function() {
-                        const input = this.parentElement.querySelector('.item-qty-input');
-                        if (input) {
-                            input.value = parseInt(input.value) + 1;
-                        }
-                    });
-                });
-
-                // Nút thêm nhanh 1 mục
-                document.querySelectorAll('.btn-quick-add').forEach(function(btn) {
-                    btn.addEventListener('click', function() {
-                        const itemId = this.dataset.id;
-                        const row = this.closest('tr');
-                        const qtyInput = row.querySelector('.item-qty-input');
-                        const qty = qtyInput ? qtyInput.value : 1;
-
-                        document.getElementById('singleCatalogItemId').value = itemId;
-                        document.getElementById('singleQuantity').value = qty;
-                        document.getElementById('singleAddForm').submit();
-                    });
-                });
-
-                // Batch selection
-                function updateBatchBar() {
-                    const checkedCount = document.querySelectorAll('.catalog-item-check:checked').length;
-                    if (batchBar) {
-                        batchBar.style.display = (checkedCount > 0) ? 'flex' : 'none';
-                    }
-                    if (batchCountBadge) {
-                        batchCountBadge.textContent = checkedCount;
-                    }
-                    if (checkAll) {
-                        const visibleChecks = Array.from(catCheckboxes).filter(cb => cb.closest('tr').style.display !== 'none');
-                        const visibleChecked = visibleChecks.filter(cb => cb.checked);
-                        checkAll.checked = visibleChecks.length > 0 && visibleChecks.length === visibleChecked.length;
-                        checkAll.indeterminate = visibleChecked.length > 0 && visibleChecked.length < visibleChecks.length;
-                    }
+            });
+        });
+        document.querySelectorAll('.btn-qty-plus').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const input = this.parentElement.querySelector('.item-qty-input');
+                if (input) {
+                    input.value = parseInt(input.value) + 1;
                 }
+            });
+        });
 
+        // Nút thêm nhanh 1 mục
+        document.querySelectorAll('.btn-quick-add').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const itemId = this.dataset.id;
+                const row = this.closest('tr');
+                const qtyInput = row.querySelector('.item-qty-input');
+                const qty = qtyInput ? qtyInput.value : 1;
+
+                document.getElementById('singleCatalogItemId').value = itemId;
+                document.getElementById('singleQuantity').value = qty;
+                document.getElementById('singleAddForm').submit();
+            });
+        });
+
+        // Batch selection
+        function updateBatchBar() {
+            const checkedCount = document.querySelectorAll('.catalog-item-check:checked').length;
+            if (batchBar) {
+                if (checkedCount > 0) {
+                    batchBar.classList.remove('d-none');
+                    batchBar.classList.add('d-flex');
+                } else {
+                    batchBar.classList.add('d-none');
+                    batchBar.classList.remove('d-flex');
+                }
+            }
+            if (batchCountBadge) {
+                batchCountBadge.textContent = checkedCount;
+            }
+            if (checkAll) {
+                const visibleChecks = Array.from(catCheckboxes).filter(cb => cb.closest('tr').style.display !== 'none');
+                const visibleChecked = visibleChecks.filter(cb => cb.checked);
+                checkAll.checked = visibleChecks.length > 0 && visibleChecks.length === visibleChecked.length;
+                checkAll.indeterminate = visibleChecked.length > 0 && visibleChecked.length < visibleChecks.length;
+            }
+        }
+
+        catCheckboxes.forEach(function(cb) {
+            cb.addEventListener('change', updateBatchBar);
+        });
+
+        if (checkAll) {
+            checkAll.addEventListener('change', function() {
+                const isChecked = this.checked;
                 catCheckboxes.forEach(function(cb) {
-                    cb.addEventListener('change', updateBatchBar);
+                    if (cb.closest('tr').style.display !== 'none') {
+                        cb.checked = isChecked;
+                    }
                 });
-
-                if (checkAll) {
-                    checkAll.addEventListener('change', function() {
-                        const isChecked = this.checked;
-                        catCheckboxes.forEach(function(cb) {
-                            if (cb.closest('tr').style.display !== 'none') {
-                                cb.checked = isChecked;
-                            }
-                        });
-                        updateBatchBar();
-                    });
-                }
+                updateBatchBar();
+            });
+        }
 
                 // Xử lý chọn / bỏ bớt dịch vụ khi duyệt báo giá
                 const checkboxes = document.querySelectorAll('.line-select-checkbox');
@@ -516,6 +684,8 @@
                     if (dispMgr) dispMgr.textContent = new Intl.NumberFormat('vi-VN').format(total);
                     const tblTotal = document.getElementById('tableSelectedTotal');
                     if (tblTotal) tblTotal.textContent = new Intl.NumberFormat('vi-VN').format(total);
+                    const cardTotal = document.getElementById('cardTotalDisplay');
+                    if (cardTotal) cardTotal.textContent = formatVND(total);
 
                     const countCust = document.getElementById('selectedCount');
                     if (countCust) countCust.textContent = count;
@@ -526,6 +696,25 @@
                     if (btnText) btnText.textContent = formatVND(total);
                     const btnMgrText = document.getElementById('btnMgrTotalText');
                     if (btnMgrText) btnMgrText.textContent = formatVND(total);
+
+                    const detailSummaryHtml = `
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Số hạng mục duyệt:</span>
+                            <strong class="text-dark">${count} / ${checkboxes.length} hạng mục</strong>
+                        </div>
+                        <div class="d-flex justify-content-between pt-1 border-top">
+                            <span>Tổng chi phí duyệt:</span>
+                            <strong class="text-success fs-6">${formatVND(total)}</strong>
+                        </div>
+                    `;
+                    if (btnAccept) {
+                        btnAccept.dataset.confirmTitle = 'Xác nhận duyệt báo giá sửa chữa';
+                        btnAccept.dataset.confirmDetail = detailSummaryHtml;
+                    }
+                    if (btnMgrAccept) {
+                        btnMgrAccept.dataset.confirmTitle = 'Xác nhận khách hàng đồng ý báo giá';
+                        btnMgrAccept.dataset.confirmDetail = detailSummaryHtml;
+                    }
 
                     // Khóa nút nếu chưa chọn hạng mục nào
                     if (btnAccept) {
@@ -553,7 +742,11 @@
 
                     if (selectAll) {
                         selectAll.addEventListener('change', function() {
-                            checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+                            checkboxes.forEach(cb => {
+                                if (!cb.disabled && cb.dataset.mandatory !== '1') {
+                                    cb.checked = selectAll.checked;
+                                }
+                            });
                             updateSelectionTotals();
                         });
                     }
@@ -562,7 +755,5 @@
                 }
             });
         </script>
-    </div>
-</div>
 {% endblock %}
 

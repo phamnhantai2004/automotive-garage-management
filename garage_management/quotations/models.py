@@ -133,6 +133,11 @@ class QuotationLine(models.Model):
     unit_price = models.DecimalField(
         "Đơn giá (VND)", max_digits=18, decimal_places=0,
     )
+    is_mandatory = models.BooleanField(
+        "Hạng mục bắt buộc",
+        default=False,
+        help_text="Nếu True, khách hàng bắt buộc phải thực hiện khi duyệt báo giá (không được bỏ tích lẻ).",
+    )
     is_accepted = models.BooleanField("Khách chấp thuận", default=True)
 
     class Meta:

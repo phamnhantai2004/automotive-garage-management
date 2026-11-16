@@ -1,12 +1,275 @@
-{% extends "base.html" %}{% block title %}Lập báo giá{% endblock %}
+{% extends "base.html" %}
+{% block title %}Lập & Gửi Báo Giá – Phiếu {{ order.code }}{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center"><div class="col-lg-5">
-<h1 class="h4 fw-bold mb-4">Lập báo giá – {{ order.code }}</h1>
-<div class="form-card"><form method="post" novalidate>{% csrf_token %}
-{% for field in form %}<div class="mb-3">
-<label class="form-label">{{ field.label }}</label>{{ field }}
-{% if field.errors %}<div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>{% endif %}
-</div>{% endfor %}
-<button type="submit" class="btn btn-primary w-100 mt-2">Tạo nháp báo giá</button>
-</form></div></div></div>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Phiếu {{ order.code }}
+        </a>
+        <div>
+            <h1 class="h4 fw-bold mb-0">
+                <i class="bi bi-receipt-cutoff text-primary me-2"></i>Lập Báo Giá Gốc & Gửi Cho Khách Hàng
+            </h1>
+            <small class="text-muted">
+                Xe: <strong>{{ order.vehicle.plate_normalized }}</strong> ({{ order.vehicle.brand }} {{ order.vehicle.model }}) •
+                Khách hàng: <strong>{{ order.customer.full_name }}</strong> ({{ order.customer.phone }})
+            </small>
+        </div>
+    </div>
+</div>
+
+<form method="post" novalidate id="directQuoteForm">
+    {% csrf_token %}
+
+    <div class="row g-4 mb-4">
+        <!-- Cột trái: Thông tin phiếu, Kết quả kiểm tra & Nút gửi trực tiếp -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 mb-3 sticky-top" style="top: 80px; z-index: 10;">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="bi bi-send-check-fill me-2"></i>Tóm tắt & Gửi báo giá
+                </div>
+                <div class="card-body">
+                    {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}
+                        <div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small text-muted">Số hạng mục đã chọn:</span>
+                            <span class="badge bg-primary fs-6" id="selectedItemCount">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                            <span class="fw-bold">Tổng tiền báo giá:</span>
+                            <span class="fs-4 fw-bold text-success" id="liveQuoteTotal">0 ₫</span>
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button type="submit" name="submit_mode" value="send_now" class="btn btn-success btn-lg fw-bold py-2 shadow-sm" id="btnSendDirect"
+                                data-confirm="Xác nhận lập báo giá chính thức và gửi thông báo ngay cho khách hàng?"
+                                data-confirm-title="Xác nhận lập & gửi báo giá">
+                            <i class="bi bi-send-fill me-2"></i>Lập Báo Giá & Gửi Cho Khách
+                        </button>
+                    </div>
+                    <div class="form-text small text-muted text-center mt-2">
+                        Báo giá sẽ được tạo dưới dạng <strong>Báo giá chính thức (Chờ khách duyệt)</strong> và gửi thông báo ngay cho khách hàng.
+                    </div>
+                </div>
+            </div>
+
+            {% if inspection_result %}
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-info text-dark fw-bold">
+                    <i class="bi bi-clipboard2-pulse me-2"></i>Kết quả kiểm tra kỹ thuật
+                </div>
+                <div class="card-body small">
+                    <div class="mb-2">
+                        <span class="text-muted fw-semibold d-block">Triệu chứng:</span>
+                        <div>{{ inspection_result.symptoms }}</div>
+                    </div>
+                    <div class="mb-2">
+                        <span class="text-muted fw-semibold d-block">Kết luận kiểm tra:</span>
+                        <div class="fw-semibold">{{ inspection_result.findings }}</div>
+                    </div>
+                    <div>
+                        <span class="text-muted fw-semibold d-block">Đề xuất xử lý của KTV:</span>
+                        <div class="text-primary fw-semibold">{{ inspection_result.recommendations }}</div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Cột phải: Bảng chọn Dịch vụ & Phụ tùng -->
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-bold"><i class="bi bi-tools me-2"></i>Chọn Dịch vụ & Phụ tùng đưa vào Báo giá</span>
+                    <span class="badge bg-light text-dark">{{ catalog_items.count }} hạng mục</span>
+                </div>
+                <div class="card-body">
+                    <!-- Thanh tìm kiếm & Bộ lọc -->
+                    <div class="row g-2 mb-3 align-items-center">
+                        <div class="col-md-6">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                <input type="text" id="quoteSearchInput" class="form-control" placeholder="Tìm theo tên hoặc mã (nhớt, phanh, bugi, lọc...)">
+                            </div>
+                        </div>
+                        <div class="col-md-6 d-flex gap-1 justify-content-md-end flex-wrap">
+                            <button type="button" class="btn btn-sm btn-primary filter-kind-btn active" data-filter="ALL">Tất cả</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary filter-kind-btn" data-filter="SERVICE">Dịch vụ</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary filter-kind-btn" data-filter="PART">Phụ tùng</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger filter-kind-btn" data-filter="MANDATORY">Bắt buộc</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary filter-kind-btn" data-filter="OPTIONAL">Tùy chọn</button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive border rounded" style="max-height: 580px; overflow-y: auto;">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="text-center" style="width: 50px;">Chọn</th>
+                                    <th style="width: 110px;">Loại</th>
+                                    <th>Mã & Tên Dịch vụ / Phụ tùng</th>
+                                    <th class="text-center" style="width: 75px;">ĐVT</th>
+                                    <th class="text-end" style="width: 130px;">Đơn giá</th>
+                                    <th class="text-center" style="width: 110px;">Số lượng</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in catalog_items %}
+                                <tr class="quote-catalog-row"
+                                    data-kind="{{ item.kind }}"
+                                    data-mandatory="{% if item.is_mandatory %}1{% else %}0{% endif %}"
+                                    data-search="{{ item.code|lower }} {{ item.name|lower }}">
+                                    <td class="text-center">
+                                        <input type="checkbox"
+                                               name="selected_catalog_ids"
+                                               value="{{ item.pk }}"
+                                               class="form-check-input quote-item-cb"
+                                               data-price="{{ item.reference_price }}"
+                                               id="qcb_{{ item.pk }}"
+                                               style="width: 1.25rem; height: 1.25rem; cursor: pointer;">
+                                    </td>
+                                    <td>
+                                        <span class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                            {{ item.get_kind_display }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <label for="qcb_{{ item.pk }}" class="fw-semibold d-block mb-0" style="cursor: pointer;">
+                                            {{ item.name }}
+                                            {% if item.is_mandatory %}
+                                            <span class="badge bg-danger ms-1" style="font-size: 0.68rem;">Bắt buộc</span>
+                                            {% else %}
+                                            <span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size: 0.68rem;">Tùy chọn</span>
+                                            {% endif %}
+                                        </label>
+                                        <small class="text-muted"><code>{{ item.code }}</code></small>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-light text-dark border">{{ item.unit }}</span>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <span class="price-badge">{{ item.reference_price|vnd }} ₫</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <input type="number"
+                                               name="quantity_{{ item.pk }}"
+                                               value="1"
+                                               min="1"
+                                               class="form-control form-control-sm text-center fw-bold quote-item-qty"
+                                               data-id="{{ item.pk }}"
+                                               style="width: 75px; margin: 0 auto;">
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const checkboxes = document.querySelectorAll('.quote-item-cb');
+    const qtyInputs = document.querySelectorAll('.quote-item-qty');
+    const countEl = document.getElementById('selectedItemCount');
+    const totalEl = document.getElementById('liveQuoteTotal');
+    const searchInput = document.getElementById('quoteSearchInput');
+    const filterBtns = document.querySelectorAll('.filter-kind-btn');
+    const rows = document.querySelectorAll('.quote-catalog-row');
+    let currentFilter = 'ALL';
+
+    function updateTotals() {
+        let count = 0;
+        let total = 0;
+        checkboxes.forEach(function(cb) {
+            const row = cb.closest('tr');
+            const qtyInput = row.querySelector('.quote-item-qty');
+            const qty = Math.max(1, parseInt(qtyInput.value || 1));
+            const price = parseFloat(cb.dataset.price || 0);
+            if (cb.checked) {
+                count++;
+                total += price * qty;
+                row.classList.add('table-primary');
+            } else {
+                row.classList.remove('table-primary');
+            }
+        });
+        if (countEl) countEl.textContent = count;
+        const formattedTotal = new Intl.NumberFormat('vi-VN').format(total) + ' ₫';
+        if (totalEl) totalEl.textContent = formattedTotal;
+        const btnSend = document.getElementById('btnSendDirect');
+        if (btnSend) {
+            btnSend.dataset.confirmDetail = `
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Số hạng mục đã chọn:</span>
+                    <strong class="text-dark">${count} mục</strong>
+                </div>
+                <div class="d-flex justify-content-between pt-1 border-top">
+                    <span>Tổng chi phí báo giá:</span>
+                    <strong class="text-success fs-6">${formattedTotal}</strong>
+                </div>
+            `;
+        }
+    }
+
+    checkboxes.forEach(cb => cb.addEventListener('change', updateTotals));
+    qtyInputs.forEach(inp => inp.addEventListener('input', function() {
+        const row = inp.closest('tr');
+        const cb = row.querySelector('.quote-item-cb');
+        if (cb && !cb.checked && parseInt(inp.value) > 1) {
+            cb.checked = true;
+        }
+        updateTotals();
+    }));
+
+    function applyFilter() {
+        const q = (searchInput ? searchInput.value : '').toLowerCase().trim();
+        rows.forEach(function(row) {
+            const kind = row.dataset.kind;
+            const mandatory = row.dataset.mandatory;
+            const search = row.dataset.search;
+            let matchFilter = true;
+            if (currentFilter === 'SERVICE' || currentFilter === 'PART') {
+                matchFilter = (kind === currentFilter);
+            } else if (currentFilter === 'MANDATORY') {
+                matchFilter = (mandatory === '1');
+            } else if (currentFilter === 'OPTIONAL') {
+                matchFilter = (mandatory === '0');
+            }
+            const matchSearch = (!q || search.includes(q));
+            row.style.display = (matchFilter && matchSearch) ? '' : 'none';
+        });
+    }
+
+    if (searchInput) searchInput.addEventListener('input', applyFilter);
+    filterBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            filterBtns.forEach(b => {
+                b.classList.remove('active', 'btn-primary');
+                if (!b.classList.contains('btn-outline-danger') && !b.classList.contains('btn-outline-secondary')) {
+                    b.classList.add('btn-outline-primary');
+                }
+            });
+            this.classList.remove('btn-outline-primary');
+            this.classList.add('active', 'btn-primary');
+            currentFilter = this.dataset.filter;
+            applyFilter();
+        });
+    });
+});
+</script>
 {% endblock %}

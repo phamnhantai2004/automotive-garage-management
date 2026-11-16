@@ -2,6 +2,7 @@
 quotations/services.py – Business logic cho báo giá (US-12, 13).
 """
 
+from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
@@ -14,11 +15,11 @@ from .models import Quotation, QuotationLine
 @transaction.atomic
 def create_quotation(*, actor, order, kind=Quotation.KIND_BASE):
     """
-    US-12: Tạo báo giá nháp.
+    US-12: Tạo báo giá.
     BASE: cho phiếu sau khi kiểm tra.
     SUPPLEMENT: cho phiếu đang sửa chữa (US-16).
     """
-    if actor.role not in ("manager", "technician"):
+    if actor.role not in ("manager", "technician") and not getattr(actor, "is_superuser", False):
         raise BusinessError("Chỉ quản lý hoặc kỹ thuật viên mới được lập báo giá.", code="FORBIDDEN", status=403)
 
     if kind == Quotation.KIND_BASE and order.status not in ("RECEIVED", "INSPECTING", "WAITING_APPROVAL"):
@@ -26,13 +27,56 @@ def create_quotation(*, actor, order, kind=Quotation.KIND_BASE):
     elif kind == Quotation.KIND_SUPPLEMENT and order.status != "REPAIRING":
         raise BusinessError("Báo giá phát sinh chỉ được lập khi phiếu đang sửa chữa.", code="INVALID_STATUS")
 
+    # Kiểm tra phiên bản trước đó cùng loại để tăng revision và đánh dấu SUPERSEDED nếu cần
+    prev_quote = (
+        Quotation.objects.select_for_update()
+        .filter(order=order, kind=kind)
+        .order_by("-revision", "-id")
+        .first()
+    )
+    if prev_quote:
+        series_id = prev_quote.series_id
+        revision = prev_quote.revision + 1
+        Quotation.objects.filter(
+            order=order,
+            kind=kind,
+            status__in=[Quotation.STATUS_DRAFT, Quotation.STATUS_PENDING],
+        ).update(status=Quotation.STATUS_SUPERSEDED)
+    else:
+        import uuid
+        series_id = uuid.uuid4()
+        revision = 1
+
     quote = Quotation.objects.create(
         order=order,
+        series_id=series_id,
+        revision=revision,
         kind=kind,
         status=Quotation.STATUS_DRAFT,
         created_by=actor,
     )
     return quote
+
+
+@transaction.atomic
+def create_and_send_quotation(*, actor, order, kind=Quotation.KIND_BASE, items_data=None):
+    """
+    Kỹ thuật viên hoặc Quản lý lập báo giá gốc (hoặc phát sinh) kèm danh sách dịch vụ/phụ tùng
+    và GỬI TRỰC TIẾP cho khách hàng (status=PENDING, không qua bước lưu nháp).
+    """
+    if not items_data:
+        raise BusinessError(
+            "Vui lòng chọn ít nhất một dịch vụ hoặc phụ tùng để lập và gửi báo giá cho khách hàng.",
+            code="EMPTY_QUOTATION",
+        )
+
+    quote = create_quotation(actor=actor, order=order, kind=kind)
+    add_multiple_quotation_lines(
+        actor=actor,
+        quotation_id=quote.pk,
+        items_data=items_data,
+    )
+    return send_quotation(actor=actor, quotation_id=quote.pk)
 
 
 @transaction.atomic
@@ -81,6 +125,7 @@ def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit
         unit_snapshot=item.unit,
         quantity=qty,
         unit_price=price,
+        is_mandatory=item.is_mandatory,
     )
     return line
 
@@ -204,6 +249,18 @@ def send_quotation(*, actor, quotation_id):
         details={"quotation_id": quote.pk, "kind": quote.kind},
     )
 
+    if order.customer.user_id:
+        from django.urls import reverse
+        from core.services import notify_user
+        notify_user(
+            recipient=order.customer.user,
+            title=f"Báo giá mới #{quote.pk} chờ bạn duyệt",
+            message=f"Xe {order.vehicle.plate_normalized} (Phiếu {order.code}) đã có báo giá chi tiết.",
+            link=reverse("quotations:quotation_detail", args=[quote.pk]),
+            icon="bi-receipt-cutoff",
+            color="warning",
+        )
+
     return quote
 
 
@@ -251,13 +308,16 @@ def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL"
     if decision == "ACCEPTED":
         all_lines = list(quote.lines.all())
         if accepted_line_ids is not None:
-            # Khách hoặc quản lý chỉ định danh sách dòng được chấp thuận
+            # Khách hoặc quản lý chỉ định danh sách dòng được chấp thuận;
+            # Các dòng bắt buộc (is_mandatory=True) luôn được tự động chấp thuận khi khách đồng ý sửa chữa.
             selected_ids = {int(lid) for lid in accepted_line_ids if str(lid).isdigit()}
+            mandatory_ids = {line.pk for line in all_lines if line.is_mandatory}
+            selected_ids = selected_ids | mandatory_ids
             if not selected_ids:
                 raise BusinessError("Vui lòng chọn ít nhất một hạng mục để duyệt hoặc chọn Từ chối báo giá.", code="NO_LINE_SELECTED")
 
             for line in all_lines:
-                is_selected = line.pk in selected_ids
+                is_selected = line.pk in selected_ids or line.is_mandatory
                 if line.is_accepted != is_selected:
                     line.is_accepted = is_selected
                     line.save(update_fields=["is_accepted"])
@@ -299,6 +359,17 @@ def decide_quotation(*, actor, quotation_id, decision, note="", channel="PORTAL"
             "decision": decision,
             "accepted_lines_count": quote.lines.filter(is_accepted=True).count() if decision == "ACCEPTED" else 0,
         },
+    )
+
+    from django.urls import reverse
+    from core.services import notify_managers
+    notify_managers(
+        title=f"Báo giá #{quote.pk} đã {'được duyệt' if decision == 'ACCEPTED' else 'bị từ chối'}",
+        message=f"Xe {quote.order.vehicle.plate_normalized} (Phiếu {quote.order.code}).",
+        link=reverse("quotations:quotation_detail", args=[quote.pk]),
+        icon="bi-check-circle-fill" if decision == "ACCEPTED" else "bi-x-circle-fill",
+        color="success" if decision == "ACCEPTED" else "danger",
+        exclude_user=actor if actor.role == "manager" else None,
     )
 
     return quote

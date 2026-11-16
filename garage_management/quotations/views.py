@@ -25,20 +25,75 @@ def quotation_list_view(request, order_id):
 
 @require_staff
 def quotation_create_view(request, order_id):
+    """
+    Kỹ thuật viên hoặc Quản lý lập báo giá gốc (hoặc bổ sung) và gửi trực tiếp cho khách hàng
+    (không bắt buộc tạo bản nháp rỗng trước).
+    """
+    from catalog.models import CatalogItem
     from .forms import QuotationForm
-    from .services import create_quotation
+    from .services import create_and_send_quotation, create_quotation
 
-    order = get_object_or_404(RepairOrder, pk=order_id)
-    initial_kind = Quotation.KIND_SUPPLEMENT if order.status == RepairOrder.STATUS_REPAIRING else Quotation.KIND_BASE
+    order = get_object_or_404(
+        RepairOrder.objects.select_related("vehicle", "customer"),
+        pk=order_id,
+    )
+    initial_kind = (
+        Quotation.KIND_SUPPLEMENT
+        if order.status == RepairOrder.STATUS_REPAIRING
+        else Quotation.KIND_BASE
+    )
     form = QuotationForm(request.POST or None, initial={"kind": initial_kind})
+    catalog_items = CatalogItem.objects.filter(is_active=True).order_by("kind", "-is_mandatory", "name")
+
+    # Lấy kết quả kiểm tra của KTV (nếu có) để tham chiếu ngay khi lập báo giá gốc
+    inspection_task = (
+        order.tasks.filter(kind="INSPECTION")
+        .select_related("inspection_result")
+        .first()
+    )
+    inspection_result = getattr(inspection_task, "inspection_result", None) if inspection_task else None
+
     if request.method == "POST" and form.is_valid():
+        kind = form.cleaned_data["kind"]
+        submit_mode = request.POST.get("submit_mode", "send_now")
+        selected_ids = request.POST.getlist("selected_catalog_ids")
+
+        items_data = []
+        for cid in selected_ids:
+            qty = request.POST.get(f"quantity_{cid}", 1)
+            items_data.append({
+                "catalog_item_id": cid,
+                "quantity": int(qty) if str(qty).isdigit() and int(qty) > 0 else 1,
+            })
+
         try:
-            quote = create_quotation(actor=request.user, order=order, kind=form.cleaned_data["kind"])
-            messages.success(request, f"Đã tạo báo giá #{quote.pk}.")
+            if submit_mode == "draft_only":
+                quote = create_quotation(actor=request.user, order=order, kind=kind)
+                if items_data:
+                    from .services import add_multiple_quotation_lines
+                    add_multiple_quotation_lines(actor=request.user, quotation_id=quote.pk, items_data=items_data)
+                messages.info(request, f"Đã tạo báo giá #{quote.pk}.")
+            else:
+                quote = create_and_send_quotation(
+                    actor=request.user,
+                    order=order,
+                    kind=kind,
+                    items_data=items_data,
+                )
+                messages.success(
+                    request,
+                    f"Đã lập {quote.get_kind_display().lower()} #{quote.pk} và gửi trực tiếp cho khách hàng {order.customer.full_name}!"
+                )
             return redirect("quotations:quotation_detail", pk=quote.pk)
         except BusinessError as e:
             messages.error(request, e.message)
-    return render(request, "quotations/quotation_form.html", {"form": form, "order": order})
+
+    return render(request, "quotations/quotation_form.html", {
+        "form": form,
+        "order": order,
+        "catalog_items": catalog_items,
+        "inspection_result": inspection_result,
+    })
 
 
 @login_required
@@ -143,7 +198,15 @@ def quotation_add_multiple_lines_view(request, pk):
                 quotation_id=pk,
                 items_data=items_data,
             )
-            messages.success(request, f"Đã thêm thành công {len(added)} hạng mục vào báo giá.")
+            if request.POST.get("send_immediately") == "1":
+                from .services import send_quotation
+                send_quotation(actor=request.user, quotation_id=pk)
+                messages.success(
+                    request,
+                    f"Đã thêm {len(added)} hạng mục và gửi báo giá trực tiếp cho khách hàng!"
+                )
+            else:
+                messages.success(request, f"Đã thêm thành công {len(added)} hạng mục vào báo giá.")
         except BusinessError as e:
             messages.error(request, e.message)
     return redirect("quotations:quotation_detail", pk=pk)
