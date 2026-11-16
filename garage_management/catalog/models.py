@@ -23,6 +23,11 @@ class CatalogItem(models.Model):
         help_text="Giá VND không âm, dùng làm mặc định khi lập báo giá.",
     )
     is_active = models.BooleanField("Đang sử dụng", default=True)
+    is_mandatory = models.BooleanField(
+        "Bắt buộc thực hiện",
+        default=False,
+        help_text="True: Hạng mục bắt buộc (an toàn/cốt lõi); False: Hạng mục tùy chọn (khách có thể bỏ chọn khi duyệt báo giá).",
+    )
     low_stock_threshold = models.PositiveIntegerField(
         "Ngưỡng tồn kho thấp",
         default=0,
@@ -59,4 +64,5 @@ class CatalogItem(models.Model):
             "name_snapshot": self.name,
             "kind_snapshot": self.kind,
             "unit_snapshot": self.unit,
+            "is_mandatory": self.is_mandatory,
         }

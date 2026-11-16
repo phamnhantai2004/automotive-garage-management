@@ -12,13 +12,14 @@ class CatalogItemForm(forms.ModelForm):
 
     class Meta:
         model = CatalogItem
-        fields = ["code", "kind", "name", "unit", "reference_price", "is_active"]
+        fields = ["code", "kind", "name", "unit", "reference_price", "is_mandatory", "is_active"]
         widgets = {
             "code": forms.TextInput(attrs={"class": "form-control", "placeholder": "SVC-001"}),
             "kind": forms.Select(attrs={"class": "form-select"}),
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "unit": forms.TextInput(attrs={"class": "form-control", "placeholder": "lần / cái / bộ"}),
-            "reference_price": forms.NumberInput(attrs={"class": "form-control", "min": 0, "step": 1000}),
+            "reference_price": forms.NumberInput(attrs={"class": "form-control", "min": 0, "step": 1}),
+            "is_mandatory": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
         labels = {
@@ -27,6 +28,7 @@ class CatalogItemForm(forms.ModelForm):
             "name": "Tên",
             "unit": "Đơn vị tính",
             "reference_price": "Giá tham khảo (VND)",
+            "is_mandatory": "Hạng mục bắt buộc phải làm",
             "is_active": "Đang sử dụng",
         }
 

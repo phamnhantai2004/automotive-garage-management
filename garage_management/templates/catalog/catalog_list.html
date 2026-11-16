@@ -1,86 +1,230 @@
 {% extends "base.html" %}
-{% block title %}Danh mục dịch vụ & phụ tùng{% endblock %}
+{% block title %}Danh mục Dịch vụ & Phụ tùng{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h4 fw-bold mb-0"><i class="bi bi-grid text-primary me-2"></i>Danh mục</h1>
-    {% if user.role == 'manager' %}
-    <a href="{% url 'catalog:catalog_create' %}" class="btn btn-primary">
-        <i class="bi bi-plus-circle me-2"></i>Thêm mới
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1">
+            <i class="bi bi-grid-fill text-primary me-2"></i>Danh mục Dịch vụ & Phụ tùng
+        </h1>
+        <p class="text-muted small mb-0">
+            Tổng cộng <strong>{{ total_count }}</strong> hạng mục đang áp dụng ({{ service_count }} Dịch vụ & {{ part_count }} Phụ tùng)
+        </p>
+    </div>
+    {% if user.role == 'manager' or user.is_superuser %}
+    <a href="{% url 'catalog:catalog_create' %}" class="btn btn-primary fw-semibold">
+        <i class="bi bi-plus-circle me-2"></i>Thêm dịch vụ / phụ tùng mới
     </a>
     {% endif %}
 </div>
 
-<!-- Filter -->
-<div class="card mb-4">
-    <div class="card-body py-2">
+<!-- Các nút chuyển nhanh (Quick Tabs) -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="?kind=&mandatory={{ mandatory_filter }}&active={{ active_filter }}&q={{ search_query }}"
+       class="btn {% if not kind_filter %}btn-primary{% else %}btn-outline-primary{% endif %} fw-semibold">
+        <i class="bi bi-collection me-1"></i>Tất cả ({{ total_count }})
+    </a>
+    <a href="?kind=SERVICE&mandatory={{ mandatory_filter }}&active={{ active_filter }}&q={{ search_query }}"
+       class="btn {% if kind_filter == 'SERVICE' %}btn-primary{% else %}btn-outline-primary{% endif %} fw-semibold">
+        <i class="bi bi-wrench-adjustable me-1"></i>Danh sách Dịch vụ ({{ service_count }})
+    </a>
+    <a href="?kind=PART&mandatory={{ mandatory_filter }}&active={{ active_filter }}&q={{ search_query }}"
+       class="btn {% if kind_filter == 'PART' %}btn-primary{% else %}btn-outline-primary{% endif %} fw-semibold">
+        <i class="bi bi-gear-wide-connected me-1"></i>Danh sách Phụ tùng ({{ part_count }})
+    </a>
+</div>
+
+<!-- Bộ lọc & Tìm kiếm -->
+<div class="card mb-4 shadow-sm border-0">
+    <div class="card-body py-3">
         <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Loại</label>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Tìm kiếm tên hoặc mã</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-search text-primary"></i></span>
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="VD: thay dầu, phanh, bugi, SRV-...">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Phân loại</label>
                 <select name="kind" class="form-select form-select-sm">
-                    <option value="" {% if not kind_filter %}selected{% endif %}>Tất cả</option>
-                    <option value="SERVICE" {% if kind_filter == 'SERVICE' %}selected{% endif %}>Dịch vụ</option>
-                    <option value="PART" {% if kind_filter == 'PART' %}selected{% endif %}>Phụ tùng</option>
+                    <option value="" {% if not kind_filter %}selected{% endif %}>Tất cả loại</option>
+                    <option value="SERVICE" {% if kind_filter == 'SERVICE' %}selected{% endif %}>Dịch vụ ({{ service_count }})</option>
+                    <option value="PART" {% if kind_filter == 'PART' %}selected{% endif %}>Phụ tùng ({{ part_count }})</option>
                 </select>
             </div>
             <div class="col-md-3">
+                <label class="form-label small fw-semibold">Tính chất</label>
+                <select name="mandatory" class="form-select form-select-sm">
+                    <option value="" {% if not mandatory_filter %}selected{% endif %}>Tất cả (Bắt buộc & Tùy chọn)</option>
+                    <option value="1" {% if mandatory_filter == '1' %}selected{% endif %}>Bắt buộc phải làm ({{ mandatory_count }})</option>
+                    <option value="0" {% if mandatory_filter == '0' %}selected{% endif %}>Tùy chọn / Khuyến nghị ({{ optional_count }})</option>
+                </select>
+            </div>
+            <div class="col-md-1">
                 <label class="form-label small fw-semibold">Trạng thái</label>
                 <select name="active" class="form-select form-select-sm">
-                    <option value="1" {% if active_filter == '1' %}selected{% endif %}>Đang sử dụng</option>
+                    <option value="1" {% if active_filter == '1' %}selected{% endif %}>Đang dùng</option>
                     <option value="0" {% if active_filter == '0' %}selected{% endif %}>Tất cả</option>
                 </select>
             </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-outline-primary btn-sm w-100"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                    <i class="bi bi-funnel me-1"></i>Lọc
+                </button>
+                <a href="{% url 'catalog:catalog_list' %}" class="btn btn-outline-secondary btn-sm" title="Xóa bộ lọc">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </a>
             </div>
         </form>
     </div>
 </div>
 
-<div class="table-wrapper">
-    {% if page.object_list %}
-    <div class="table-responsive">
-        <table class="table mb-0">
-            <thead>
-                <tr><th>Mã</th><th>Loại</th><th>Tên</th><th>Đơn vị</th><th>Giá tham khảo</th><th>Trạng thái</th>
-                {% if user.role == 'manager' %}<th></th>{% endif %}</tr>
-            </thead>
-            <tbody>
-                {% for item in page.object_list %}
-                <tr>
-                    <td><code>{{ item.code }}</code></td>
-                    <td>
-                        <span class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">
-                            {{ item.get_kind_display }}
-                        </span>
-                    </td>
-                    <td class="fw-semibold">{{ item.name }}</td>
-                    <td>{{ item.unit }}</td>
-                    <td class="fw-bold text-primary">{{ item.reference_price|floatformat:0 }} ₫</td>
-                    <td>
-                        {% if item.is_active %}
-                        <span class="badge bg-success-subtle text-success">Đang dùng</span>
-                        {% else %}
-                        <span class="badge bg-secondary">Ngừng dùng</span>
+{% if not kind_filter or kind_filter == 'SERVICE' %}
+<!-- PHẦN 1: DANH SÁCH DỊCH VỤ KỸ THUẬT -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold">
+            <i class="bi bi-wrench-adjustable-circle me-2"></i>1. Danh sách Dịch vụ Sửa chữa & Bảo dưỡng
+        </span>
+        <span class="badge bg-secondary">{{ services_list.count }} dịch vụ</span>
+    </div>
+    <div class="card-body p-0">
+        {% if services_list %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th style="width: 140px;">Mã dịch vụ</th>
+                        <th style="width: 120px;">Phân loại</th>
+                        <th style="width: 130px;">Tính chất</th>
+                        <th>Tên dịch vụ sửa chữa / bảo dưỡng</th>
+                        <th style="width: 90px;">Đơn vị</th>
+                        <th class="text-end" style="width: 150px;">Đơn giá niêm yết</th>
+                        <th style="width: 110px;">Trạng thái</th>
+                        {% if user.role == 'manager' or user.is_superuser %}<th class="text-end" style="width: 70px;">Sửa</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in services_list %}
+                    <tr>
+                        <td class="text-muted small">{{ forloop.counter }}</td>
+                        <td><span class="catalog-code-chip">{{ item.code }}</span></td>
+                        <td>
+                            <span class="badge bg-info text-dark">
+                                <i class="bi bi-wrench me-1"></i>{{ item.get_kind_display }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if item.is_mandatory %}
+                            <span class="badge bg-danger"><i class="bi bi-shield-exclamation me-1"></i>Bắt buộc</span>
+                            {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary border">Tùy chọn</span>
+                            {% endif %}
+                        </td>
+                        <td class="fw-bold text-dark">{{ item.name }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ item.unit }}</span></td>
+                        <td class="text-end"><span class="price-badge">{{ item.reference_price|vnd }} ₫</span></td>
+                        <td>
+                            {% if item.is_active %}
+                            <span class="badge bg-success-subtle text-success">Đang dùng</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Ngừng dùng</span>
+                            {% endif %}
+                        </td>
+                        {% if user.role == 'manager' or user.is_superuser %}
+                        <td class="text-end">
+                            <a href="{% url 'catalog:catalog_update' item.pk %}" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa dịch vụ">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                        </td>
                         {% endif %}
-                    </td>
-                    {% if user.role == 'manager' %}
-                    <td>
-                        <a href="{% url 'catalog:catalog_update' item.pk %}" class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-pencil"></i>
-                        </a>
-                    </td>
-                    {% endif %}
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-4 text-center text-muted small">
+            Không tìm thấy dịch vụ nào khớp với bộ lọc hiện tại.
+        </div>
+        {% endif %}
     </div>
-    {% else %}
-    <div class="empty-state p-5">
-        <i class="bi bi-grid empty-icon"></i>
-        <h5>Chưa có mục nào</h5>
-    </div>
-    {% endif %}
 </div>
+{% endif %}
+
+{% if not kind_filter or kind_filter == 'PART' %}
+<!-- PHẦN 2: DANH SÁCH PHỤ TÙNG & LINH KIỆN -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold">
+            <i class="bi bi-gear-wide-connected me-2"></i>2. Danh sách Phụ tùng & Linh kiện Thay thế
+        </span>
+        <span class="badge bg-secondary">{{ parts_list.count }} phụ tùng</span>
+    </div>
+    <div class="card-body p-0">
+        {% if parts_list %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th style="width: 140px;">Mã phụ tùng</th>
+                        <th style="width: 120px;">Phân loại</th>
+                        <th style="width: 130px;">Tính chất</th>
+                        <th>Tên phụ tùng / linh kiện</th>
+                        <th style="width: 90px;">Đơn vị</th>
+                        <th class="text-end" style="width: 150px;">Đơn giá niêm yết</th>
+                        <th style="width: 110px;">Trạng thái</th>
+                        {% if user.role == 'manager' or user.is_superuser %}<th class="text-end" style="width: 70px;">Sửa</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in parts_list %}
+                    <tr>
+                        <td class="text-muted small">{{ forloop.counter }}</td>
+                        <td><span class="catalog-code-chip">{{ item.code }}</span></td>
+                        <td>
+                            <span class="badge bg-warning text-dark">
+                                <i class="bi bi-box-seam me-1"></i>{{ item.get_kind_display }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if item.is_mandatory %}
+                            <span class="badge bg-danger"><i class="bi bi-shield-exclamation me-1"></i>Bắt buộc</span>
+                            {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary border">Tùy chọn</span>
+                            {% endif %}
+                        </td>
+                        <td class="fw-bold text-dark">{{ item.name }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ item.unit }}</span></td>
+                        <td class="text-end"><span class="price-badge">{{ item.reference_price|vnd }} ₫</span></td>
+                        <td>
+                            {% if item.is_active %}
+                            <span class="badge bg-success-subtle text-success">Đang dùng</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Ngừng dùng</span>
+                            {% endif %}
+                        </td>
+                        {% if user.role == 'manager' or user.is_superuser %}
+                        <td class="text-end">
+                            <a href="{% url 'catalog:catalog_update' item.pk %}" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa phụ tùng">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-4 text-center text-muted small">
+            Không tìm thấy phụ tùng nào khớp với bộ lọc hiện tại.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}
