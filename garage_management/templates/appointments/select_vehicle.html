@@ -4,23 +4,69 @@
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-8">
-        <h1 class="h4 fw-bold mb-4"><i class="bi bi-car-front text-primary me-2"></i>Chọn xe để đặt lịch</h1>
+        <div class="mb-4">
+            <h1 class="h4 fw-bold mb-1"><i class="bi bi-car-front text-primary me-2"></i>Chọn xe để đặt lịch dịch vụ</h1>
+            <p class="text-muted small mb-0">Những xe đang được sửa chữa tại gara sẽ bị khóa chọn cho đến khi hoàn tất bàn giao.</p>
+        </div>
+
         {% if vehicles %}
         <div class="row g-3">
             {% for v in vehicles %}
             <div class="col-md-6">
-                <a href="{% url 'appointments:appointment_book' %}?vehicle_id={{ v.pk }}" class="card text-decoration-none h-100">
-                    <div class="card-body d-flex align-items-center gap-3">
-                        <div class="bg-primary bg-opacity-10 rounded-3 p-3">
-                            <i class="bi bi-car-front fs-2 text-primary"></i>
+                {% with active_order=v.active_repair_order %}
+                {% if active_order %}
+                <!-- Xe đang sửa tại gara: Làm mờ xám, khóa chọn -->
+                <div class="card h-100 bg-secondary bg-opacity-10 border-secondary border-opacity-25 text-muted" style="opacity: 0.68; cursor: not-allowed; user-select: none;">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <div class="bg-secondary bg-opacity-25 rounded-3 p-3 text-secondary">
+                                <i class="bi bi-wrench-adjustable-circle fs-2"></i>
+                            </div>
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-bold text-secondary">{{ v.plate_normalized }}</span>
+                                    <span class="badge bg-secondary text-white">
+                                        <i class="bi bi-tools me-1"></i>Đang sửa tại gara
+                                    </span>
+                                </div>
+                                <div class="text-muted small">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</div>
+                            </div>
+                            <i class="bi bi-lock-fill fs-5 text-secondary" title="Xe đang sửa ở gara, không thể chọn"></i>
                         </div>
-                        <div>
-                            <div class="fw-bold">{{ v.plate_normalized }}</div>
-                            <div class="text-muted small">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</div>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-25 small">
+                            <span>Phiếu: <strong>{{ active_order.code }}</strong> ({{ active_order.get_status_display }})</span>
+                            <a href="{% url 'workshop:order_detail' active_order.pk %}" class="text-decoration-none fw-semibold text-primary" style="cursor: pointer;">
+                                Xem tiến độ <i class="bi bi-arrow-right"></i>
+                            </a>
                         </div>
-                        <i class="bi bi-chevron-right ms-auto text-muted"></i>
+                    </div>
+                </div>
+                {% else %}
+                <!-- Xe sẵn sàng: Cho phép click chọn đặt lịch -->
+                <a href="{% url 'appointments:appointment_book' %}?vehicle_id={{ v.pk }}" class="card text-decoration-none h-100 border-primary border-opacity-25 shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <div class="bg-primary bg-opacity-10 rounded-3 p-3">
+                                <i class="bi bi-car-front fs-2 text-primary"></i>
+                            </div>
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-bold text-dark">{{ v.plate_normalized }}</span>
+                                    <span class="badge bg-success-subtle text-success">
+                                        <i class="bi bi-check-circle me-1"></i>Sẵn sàng
+                                    </span>
+                                </div>
+                                <div class="text-muted small">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</div>
+                            </div>
+                            <i class="bi bi-chevron-right ms-auto text-primary fs-5"></i>
+                        </div>
+                        <div class="pt-2 border-top small text-primary fw-semibold">
+                            <i class="bi bi-calendar-plus me-1"></i>Nhấn để chọn đặt dịch vụ sửa chữa / bảo dưỡng
+                        </div>
                     </div>
                 </a>
+                {% endif %}
+                {% endwith %}
             </div>
             {% endfor %}
         </div>

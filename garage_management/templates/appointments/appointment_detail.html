@@ -33,7 +33,10 @@
                 {% if user.role == 'manager' and appt.status == 'PENDING' %}
                 <form method="post" action="{% url 'appointments:appointment_confirm' appt.pk %}">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-success w-100" data-confirm="Xác nhận lịch hẹn này?">
+                    <button type="submit" class="btn btn-success w-100"
+                            data-confirm="Xác nhận duyệt lịch hẹn #{{ appt.pk }} này?"
+                            data-confirm-title="Xác nhận duyệt lịch hẹn #{{ appt.pk }}"
+                            data-confirm-detail="<div><strong>Xe:</strong> {{ appt.vehicle.plate_normalized }}</div><div><strong>Khung giờ:</strong> {{ appt.slot.start_at|date:'H:i' }} – {{ appt.slot.end_at|date:'H:i' }} ({{ appt.slot.start_at|date:'d/m/Y' }})</div><div><strong>Nhu cầu:</strong> {{ appt.need|escape }}</div>">
                         <i class="bi bi-check-circle me-2"></i>Xác nhận
                     </button>
                 </form>
@@ -44,7 +47,10 @@
                 </a>
                 <form method="post" action="{% url 'appointments:appointment_noshow' appt.pk %}">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-outline-warning w-100" data-confirm="Đánh dấu không đến?">
+                    <button type="submit" class="btn btn-outline-warning w-100"
+                            data-confirm="Đánh dấu khách hàng không đến theo lịch hẹn #{{ appt.pk }}?"
+                            data-confirm-title="Xác nhận khách không đến"
+                            data-confirm-detail="<div><strong>Xe:</strong> {{ appt.vehicle.plate_normalized }}</div><div><strong>Khung giờ:</strong> {{ appt.slot.start_at|date:'H:i d/m/Y' }}</div>">
                         <i class="bi bi-person-x me-2"></i>Không đến
                     </button>
                 </form>

@@ -61,6 +61,16 @@ def appointment_book_view(request):
             messages.error(request, "Không tìm thấy xe.")
             return redirect("appointments:appointment_list")
 
+        if selected_vehicle.is_in_workshop:
+            active_order = selected_vehicle.active_repair_order
+            messages.warning(
+                request,
+                f"Xe {selected_vehicle.plate_normalized} hiện đang sửa tại gara "
+                f"(Mã phiếu: {active_order.code} – {active_order.get_status_display()}). "
+                "Bạn không thể chọn đặt dịch vụ sửa xe cho phương tiện này."
+            )
+            return redirect("appointments:appointment_book")
+
     if not selected_vehicle:
         return render(request, "appointments/select_vehicle.html", {"vehicles": vehicles})
 
@@ -81,6 +91,7 @@ def appointment_book_view(request):
     return render(request, "appointments/appointment_book.html", {
         "form": form,
         "vehicle": selected_vehicle,
+        "available_slots": form.fields["slot"].queryset,
     })
 
 

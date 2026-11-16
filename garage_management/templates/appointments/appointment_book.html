@@ -1,38 +1,463 @@
 {% extends "base.html" %}
 {% block title %}Đặt lịch hẹn{% endblock %}
 
+{% block extra_css %}
+<style>
+    .slot-trigger-box {
+        border: 2px dashed #cbd5e1;
+        border-radius: 12px;
+        padding: 16px 18px;
+        background: #f8fafc;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .slot-trigger-box:hover {
+        border-color: #2563eb;
+        background: #eff6ff;
+    }
+    .slot-trigger-box.has-selected {
+        border: 2px solid #2563eb;
+        background: #eff6ff;
+    }
+    .slot-card-option {
+        border: 2px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        background: #ffffff;
+        position: relative;
+    }
+    .slot-card-option:hover:not(.slot-full) {
+        border-color: #3b82f6;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.12);
+    }
+    .slot-card-option.active {
+        border-color: #2563eb;
+        background: #eff6ff;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.18);
+    }
+    .slot-card-option.slot-full {
+        background: #f1f5f9;
+        border-color: #e2e8f0;
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    .date-filter-pill {
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-weight: 600;
+        font-size: 0.85rem;
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #334155;
+        transition: all 0.15s ease;
+    }
+    .date-filter-pill.active, .date-filter-pill:hover {
+        background: #2563eb;
+        color: #fff;
+        border-color: #2563eb;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-6">
         <div class="d-flex align-items-center gap-2 mb-4">
-            <a href="{% url 'appointments:appointment_book' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+            <a href="{% url 'appointments:appointment_book' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i>
+            </a>
             <div>
-                <h1 class="h4 fw-bold mb-0">Đặt lịch hẹn</h1>
-                <p class="text-muted small mb-0">Xe: {{ vehicle.plate_normalized }} – {{ vehicle.brand }} {{ vehicle.model }}</p>
+                <h1 class="h4 fw-bold mb-0">Đặt lịch hẹn dịch vụ</h1>
+                <p class="text-muted small mb-0">
+                    Xe: <strong>{{ vehicle.plate_normalized }}</strong> – {{ vehicle.brand }} {{ vehicle.model }} ({{ vehicle.manufacture_year }})
+                </p>
             </div>
         </div>
+
         <div class="form-card">
-            <form method="post" novalidate>
+            <form method="post" novalidate id="bookAppointmentForm">
                 {% csrf_token %}
                 <input type="hidden" name="vehicle_id" value="{{ vehicle.pk }}">
-                {% for field in form %}
-                <div class="mb-3">
-                    <label class="form-label">{{ field.label }}</label>
-                    {{ field }}
-                    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-                    {% if field.errors %}
-                    <div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>
+
+                <!-- Ẩn select gốc nhưng giữ nguyên để tương thích chuẩn với Django Form -->
+                <div class="d-none">
+                    {{ form.slot }}
+                </div>
+
+                <!-- 1. Mục chọn Khung giờ tiếp nhận mở màn hình phụ (Modal) -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold">
+                        <i class="bi bi-calendar2-week text-primary me-1"></i>{{ form.slot.label }} <span class="text-danger">*</span>
+                    </label>
+
+                    {% if available_slots %}
+                    <div class="slot-trigger-box d-flex align-items-center justify-content-between gap-3"
+                         id="slotTriggerBox"
+                         data-bs-toggle="modal"
+                         data-bs-target="#slotPickerModal">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-3 d-flex align-items-center justify-content-center" id="slotTriggerIcon">
+                                <i class="bi bi-clock-history fs-3"></i>
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark fs-6" id="selectedSlotTitle">
+                                    Nhấn vào đây để chọn khung giờ tiếp nhận
+                                </div>
+                                <div class="small text-muted" id="selectedSlotSubtitle">
+                                    Xem danh sách ngày và khung giờ còn chỗ trống trên màn hình phụ
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold text-nowrap">
+                            <i class="bi bi-grid-3x3-gap me-1"></i>Chọn giờ
+                        </button>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-warning small mt-2 py-3 mb-0">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        Hiện tại gara chưa mở thêm khung giờ tiếp nhận mới hoặc tất cả các khung giờ đã kín chỗ. Vui lòng liên hệ trực tiếp hotline để được hỗ trợ xếp lịch!
+                    </div>
+                    {% endif %}
+
+                    {% if form.slot.errors %}
+                    <div class="text-danger small mt-2 fw-semibold">
+                        {% for e in form.slot.errors %}<i class="bi bi-exclamation-circle me-1"></i>{{ e }}{% endfor %}
+                    </div>
                     {% endif %}
                 </div>
-                {% endfor %}
+
+                <!-- 2. Nhu cầu / Mô tả vấn đề -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.need.id_for_label }}">
+                        <i class="bi bi-card-text text-primary me-1"></i>{{ form.need.label }} <span class="text-danger">*</span>
+                    </label>
+                    {{ form.need }}
+                    {% if form.need.help_text %}
+                    <div class="form-text">{{ form.need.help_text }}</div>
+                    {% endif %}
+                    {% if form.need.errors %}
+                    <div class="text-danger small mt-1">{% for e in form.need.errors %}{{ e }}{% endfor %}</div>
+                    {% endif %}
+                </div>
+
                 {% if form.non_field_errors %}
                 <div class="alert alert-danger">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
                 {% endif %}
-                <button type="submit" class="btn btn-primary w-100 mt-2" data-loading-text="Đang đặt lịch...">
+
+                <div class="text-danger small fw-semibold mb-2 d-none" id="bookingClientError"></div>
+
+                <button type="button" class="btn btn-primary w-100 py-2 fw-bold mt-2" id="btnOpenBookingConfirm">
                     <i class="bi bi-calendar-check me-2"></i>Xác nhận đặt lịch
                 </button>
             </form>
         </div>
     </div>
 </div>
+
+<!-- Màn hình phụ (Modal) Xác nhận Đặt lịch hẹn -->
+<div class="modal fade" id="confirmBookingModal" tabindex="-1" aria-labelledby="confirmBookingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+            <div class="modal-header bg-primary text-white py-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-calendar2-check-fill fs-4"></i>
+                    <h5 class="modal-title fw-bold mb-0" id="confirmBookingModalLabel">
+                        Xác nhận thông tin đặt lịch hẹn
+                    </h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="text-muted small mb-3">
+                    Vui lòng kiểm tra lại thông tin xe, khung giờ tiếp nhận và yêu cầu dịch vụ trước khi gửi lịch hẹn đến gara:
+                </p>
+
+                <div class="p-3 rounded-3 bg-light border mb-3">
+                    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                        <span class="text-muted small fw-semibold"><i class="bi bi-car-front-fill text-primary me-1"></i>Phương tiện:</span>
+                        <span class="fw-bold text-dark">{{ vehicle.plate_normalized }} ({{ vehicle.brand }} {{ vehicle.model }})</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                        <span class="text-muted small fw-semibold"><i class="bi bi-clock-fill text-primary me-1"></i>Khung giờ tiếp nhận:</span>
+                        <span class="fw-bold text-primary" id="confirmModalSlotText">--</span>
+                    </div>
+                    <div>
+                        <span class="text-muted small fw-semibold d-block mb-1"><i class="bi bi-card-text text-primary me-1"></i>Nội dung / Nhu cầu dịch vụ:</span>
+                        <div class="fw-semibold text-dark bg-white p-2 rounded border small" id="confirmModalNeedText">--</div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info py-2 px-3 small mb-0">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    Sau khi xác nhận, hệ thống sẽ ghi nhận lịch hẹn và thông báo cho Quản lý gara duyệt lịch.
+                </div>
+            </div>
+            <div class="modal-footer bg-light px-4 py-3 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary px-3 fw-semibold" data-bs-dismiss="modal">
+                    <i class="bi bi-pencil-square me-1"></i>Quay lại chỉnh sửa
+                </button>
+                <button type="button" class="btn btn-success px-4 fw-bold shadow-sm" id="btnFinalSubmitBooking">
+                    <i class="bi bi-check-circle-fill me-1"></i>Đồng ý & Đặt lịch ngay
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if available_slots %}
+{% regroup available_slots by start_at|date:"d/m/Y" as slots_by_day %}
+<!-- Màn hình phụ (Modal) chọn Khung giờ tiếp nhận trực quan & dễ nhìn -->
+<div class="modal fade" id="slotPickerModal" tabindex="-1" aria-labelledby="slotPickerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+            <div class="modal-header bg-primary text-white py-3 px-4">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="slotPickerModalLabel">
+                        <i class="bi bi-calendar2-range me-2"></i>Chọn Khung Giờ Tiếp Nhận Xe
+                    </h5>
+                    <small class="opacity-75">
+                        Xe {{ vehicle.plate_normalized }} • Nhấn chọn một khung giờ còn chỗ trống bên dưới
+                    </small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <!-- Thanh chọn nhanh theo Ngày -->
+                <div class="mb-4">
+                    <div class="small fw-bold text-muted text-uppercase mb-2">
+                        <i class="bi bi-funnel me-1"></i>Lọc theo ngày tiếp nhận:
+                    </div>
+                    <div class="d-flex flex-wrap gap-2" id="dateFilterBar">
+                        <button type="button" class="date-filter-pill active" data-day="ALL">
+                            Tất cả ngày ({{ available_slots|length }})
+                        </button>
+                        {% for day_group in slots_by_day %}
+                        <button type="button" class="date-filter-pill" data-day="{{ day_group.grouper }}">
+                            <i class="bi bi-calendar3 me-1"></i>{{ day_group.grouper }}
+                            <span class="badge bg-secondary bg-opacity-25 text-dark ms-1">{{ day_group.list|length }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Danh sách các khung giờ chia theo từng ngày -->
+                {% for day_group in slots_by_day %}
+                <div class="slot-day-section mb-4" data-day-section="{{ day_group.grouper }}">
+                    <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+                        <span class="badge bg-primary px-3 py-2 fs-6">
+                            <i class="bi bi-calendar-event me-1"></i>Ngày {{ day_group.grouper }}
+                        </span>
+                        <span class="text-muted small">{{ day_group.list|length }} khung giờ</span>
+                    </div>
+
+                    <div class="row g-3">
+                        {% for s in day_group.list %}
+                        <div class="col-sm-6 col-md-4">
+                            <div class="slot-card-option h-100 {% if s.is_full %}slot-full{% endif %}"
+                                 data-slot-id="{{ s.pk }}"
+                                 data-date="{{ s.start_at|date:'d/m/Y' }}"
+                                 data-time="{{ s.start_at|date:'H:i' }} – {{ s.end_at|date:'H:i' }}"
+                                 data-remaining="{{ s.remaining_capacity }}"
+                                 data-capacity="{{ s.capacity }}"
+                                 data-full="{% if s.is_full %}1{% else %}0{% endif %}">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <span class="fw-bold fs-5 text-dark">
+                                        {{ s.start_at|date:"H:i" }} – {{ s.end_at|date:"H:i" }}
+                                    </span>
+                                    {% if s.start_at.hour < 12 %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                        <i class="bi bi-sun me-1"></i>Sáng
+                                    </span>
+                                    {% else %}
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                        <i class="bi bi-cloud-sun me-1"></i>Chiều
+                                    </span>
+                                    {% endif %}
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                                    <small class="text-muted">
+                                        <i class="bi bi-calendar3 me-1"></i>{{ s.start_at|date:"d/m/Y" }}
+                                    </small>
+                                    {% if s.is_full %}
+                                    <span class="badge bg-secondary">
+                                        <i class="bi bi-lock-fill me-1"></i>Kín chỗ (0/{{ s.capacity }})
+                                    </span>
+                                    {% else %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold">
+                                        <i class="bi bi-check-circle-fill me-1"></i>Còn {{ s.remaining_capacity }}/{{ s.capacity }} chỗ
+                                    </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="modal-footer bg-light d-flex justify-content-between align-items-center px-4 py-3">
+                <div class="small text-muted" id="modalSelectedPreview">
+                    Chưa chọn khung giờ nào.
+                </div>
+                <button type="button" class="btn btn-primary px-4 fw-semibold" data-bs-dismiss="modal">
+                    <i class="bi bi-check2-circle me-1"></i>Xong
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const hiddenSelect = document.getElementById('id_slot');
+    const triggerBox = document.getElementById('slotTriggerBox');
+    const titleEl = document.getElementById('selectedSlotTitle');
+    const subtitleEl = document.getElementById('selectedSlotSubtitle');
+    const modalPreview = document.getElementById('modalSelectedPreview');
+    const slotCards = document.querySelectorAll('.slot-card-option');
+    const datePills = document.querySelectorAll('.date-filter-pill');
+    const daySections = document.querySelectorAll('.slot-day-section');
+    const modalEl = document.getElementById('slotPickerModal');
+    const bookForm = document.getElementById('bookAppointmentForm');
+    const needInput = document.getElementById('id_need');
+    const btnOpenBookingConfirm = document.getElementById('btnOpenBookingConfirm');
+    const confirmBookingModalEl = document.getElementById('confirmBookingModal');
+    const confirmModalSlotText = document.getElementById('confirmModalSlotText');
+    const confirmModalNeedText = document.getElementById('confirmModalNeedText');
+    const btnFinalSubmitBooking = document.getElementById('btnFinalSubmitBooking');
+    const bookingClientError = document.getElementById('bookingClientError');
+    let selectedSlotSummary = '';
+
+    function applySelectedSlot(card, autoCloseModal) {
+        if (!card || card.dataset.full === '1') return;
+
+        const slotId = card.dataset.slotId;
+        const dateStr = card.dataset.date;
+        const timeStr = card.dataset.time;
+        const rem = card.dataset.remaining;
+        const cap = card.dataset.capacity;
+
+        if (hiddenSelect) {
+            hiddenSelect.value = slotId;
+        }
+        selectedSlotSummary = `${timeStr} • Ngày ${dateStr}`;
+
+        if (bookingClientError) {
+            bookingClientError.classList.add('d-none');
+        }
+
+        slotCards.forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+
+        if (triggerBox) {
+            triggerBox.classList.add('has-selected');
+        }
+        if (titleEl) {
+            titleEl.innerHTML = `<span class="text-primary">${timeStr}</span> • Ngày <strong>${dateStr}</strong>`;
+        }
+        if (subtitleEl) {
+            subtitleEl.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle me-1"><i class="bi bi-check-circle-fill me-1"></i>Còn ${rem}/${cap} chỗ trống</span> Nhấn để đổi khung giờ khác`;
+        }
+        if (modalPreview) {
+            modalPreview.innerHTML = `Đã chọn: <strong class="text-primary">${timeStr} (${dateStr})</strong>`;
+        }
+
+        if (autoCloseModal && modalEl && window.bootstrap) {
+            const modalInstance = bootstrap.Modal.getInstance(modalEl);
+            if (modalInstance) {
+                setTimeout(() => modalInstance.hide(), 150);
+            }
+        }
+    }
+
+    // Khởi tạo nếu form đã có giá trị chọn trước (ví dụ khi submit lỗi)
+    if (hiddenSelect && hiddenSelect.value) {
+        const initCard = document.querySelector(`.slot-card-option[data-slot-id="${hiddenSelect.value}"]`);
+        if (initCard) {
+            applySelectedSlot(initCard, false);
+        }
+    }
+
+    slotCards.forEach(function(card) {
+        card.addEventListener('click', function() {
+            if (this.dataset.full === '1') return;
+            applySelectedSlot(this, true);
+        });
+    });
+
+    // Bộ lọc theo ngày trong Modal
+    datePills.forEach(function(pill) {
+        pill.addEventListener('click', function() {
+            datePills.forEach(p => p.classList.remove('active'));
+            this.classList.add('active');
+            const selectedDay = this.dataset.day;
+            daySections.forEach(function(sec) {
+                if (selectedDay === 'ALL' || sec.dataset.daySection === selectedDay) {
+                    sec.style.display = '';
+                } else {
+                    sec.style.display = 'none';
+                }
+            });
+        });
+    });
+
+    // Mở màn hình phụ xác nhận đặt lịch
+    if (btnOpenBookingConfirm) {
+        btnOpenBookingConfirm.addEventListener('click', function() {
+            const hasSlot = hiddenSelect && hiddenSelect.value;
+            const needVal = needInput ? needInput.value.trim() : '';
+
+            if (!hasSlot) {
+                if (bookingClientError) {
+                    bookingClientError.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Vui lòng chọn khung giờ tiếp nhận trước khi xác nhận đặt lịch.';
+                    bookingClientError.classList.remove('d-none');
+                }
+                if (modalEl && window.bootstrap) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+                return;
+            }
+
+            if (!needVal) {
+                if (bookingClientError) {
+                    bookingClientError.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Vui lòng nhập nhu cầu dịch vụ hoặc mô tả tình trạng xe.';
+                    bookingClientError.classList.remove('d-none');
+                }
+                if (needInput) needInput.focus();
+                return;
+            }
+
+            if (bookingClientError) {
+                bookingClientError.classList.add('d-none');
+            }
+            if (confirmModalSlotText) {
+                confirmModalSlotText.textContent = selectedSlotSummary || 'Đã chọn khung giờ';
+            }
+            if (confirmModalNeedText) {
+                confirmModalNeedText.textContent = needVal;
+            }
+            if (confirmBookingModalEl && window.bootstrap) {
+                bootstrap.Modal.getOrCreateInstance(confirmBookingModalEl).show();
+            } else if (bookForm) {
+                bookForm.submit();
+            }
+        });
+    }
+
+    if (btnFinalSubmitBooking && bookForm) {
+        btnFinalSubmitBooking.addEventListener('click', function() {
+            btnFinalSubmitBooking.disabled = true;
+            btnFinalSubmitBooking.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Đang đặt lịch...';
+            bookForm.submit();
+        });
+    }
+});
+</script>
 {% endblock %}

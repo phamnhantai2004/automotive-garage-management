@@ -147,3 +147,40 @@ class AppointmentTests(TestCase):
 
         cancelled = cancel_appointment(actor=self.cust_user, appointment_id=appt.pk, reason="Bận việc đột xuất")
         self.assertEqual(cancelled.status, Appointment.STATUS_CANCELLED)
+
+    def test_book_appointment_rejected_when_vehicle_in_workshop(self):
+        from django.urls import reverse
+        from workshop.models import RepairOrder
+
+        order = RepairOrder.objects.create(
+            code="RO-TEST-001",
+            vehicle=self.vehicle,
+            customer=self.customer,
+            received_odometer=10000,
+            initial_condition="Bình thường",
+            request="Kiểm tra máy",
+            status=RepairOrder.STATUS_REPAIRING,
+        )
+        self.assertTrue(self.vehicle.is_in_workshop)
+        self.assertEqual(self.vehicle.active_repair_order, order)
+
+        # Service chặn đặt lịch khi xe đang sửa ở gara
+        with self.assertRaises(BusinessError) as cm:
+            book_appointment(
+                actor=self.cust_user,
+                vehicle=self.vehicle,
+                slot_id=self.future_slot.pk,
+                need="Thay nhớt",
+            )
+        self.assertEqual(cm.exception.code, "VEHICLE_IN_WORKSHOP")
+
+        # UI chọn xe hiển thị trạng thái "Đang sửa tại gara" và chặn truyền vehicle_id trực tiếp
+        self.client.force_login(self.cust_user)
+        resp_select = self.client.get(reverse("appointments:appointment_book"))
+        self.assertEqual(resp_select.status_code, 200)
+        self.assertContains(resp_select, "Đang sửa tại gara")
+
+        resp_direct = self.client.get(
+            f"{reverse('appointments:appointment_book')}?vehicle_id={self.vehicle.pk}"
+        )
+        self.assertRedirects(resp_direct, reverse("appointments:appointment_book"))

@@ -32,6 +32,12 @@ class BookAppointmentForm(forms.Form):
             is_open=True,
         ).order_by("start_at")
         self.fields["slot"].queryset = available_slots
+        self.fields["slot"].label_from_instance = lambda obj: (
+            f"{timezone.localtime(obj.start_at).strftime('%d/%m/%Y')} từ "
+            f"{timezone.localtime(obj.start_at).strftime('%H:%M')} đến "
+            f"{timezone.localtime(obj.end_at).strftime('%H:%M')} "
+            f"(Còn {obj.capacity - obj.occupancy()}/{obj.capacity} chỗ)"
+        )
 
     def clean_slot(self):
         slot = self.cleaned_data.get("slot")

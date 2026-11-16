@@ -42,8 +42,23 @@ def book_appointment(*, actor, vehicle, slot_id, need):
     if not slot.is_open:
         raise BusinessError("Khung giờ này không còn nhận lịch.", code="SLOT_CLOSED")
 
-    # Khóa vehicle để kiểm tra lịch trùng
+    # Khóa vehicle để kiểm tra lịch trùng và trạng thái xe tại xưởng
+    from workshop.models import RepairOrder
     vehicle = Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+
+    # Chặn đặt lịch nếu xe đang sửa chữa tại gara (có phiếu mở chưa bàn giao)
+    open_order = (
+        RepairOrder.objects
+        .filter(vehicle=vehicle)
+        .exclude(status__in=[RepairOrder.STATUS_DELIVERED, RepairOrder.STATUS_CANCELLED])
+        .first()
+    )
+    if open_order:
+        raise BusinessError(
+            f"Xe {vehicle.plate_normalized} hiện đang sửa tại gara (Phiếu {open_order.code} – {open_order.get_status_display()}). "
+            "Không thể chọn đặt dịch vụ sửa xe mới cho đến khi xe được bàn giao.",
+            code="VEHICLE_IN_WORKSHOP",
+        )
 
     # Kiểm tra cùng xe đã có lịch PENDING/CONFIRMED ở slot này
     existing = Appointment.objects.filter(
@@ -71,6 +86,16 @@ def book_appointment(*, actor, vehicle, slot_id, need):
         appointment=appointment,
         after_state=Appointment.STATUS_PENDING,
         details={"slot_id": slot.pk, "vehicle_plate": vehicle.plate_normalized},
+    )
+
+    from django.urls import reverse
+    from core.services import notify_managers
+    notify_managers(
+        title=f"Lịch hẹn mới #{appointment.pk} – {vehicle.plate_normalized}",
+        message=f"Khách {vehicle.customer.full_name} đặt lịch: {need[:60]}",
+        link=reverse("appointments:appointment_detail", args=[appointment.pk]),
+        icon="bi-calendar2-plus-fill",
+        color="warning",
     )
 
     return appointment
@@ -122,6 +147,18 @@ def confirm_appointment(*, actor, appointment_id):
         before_state=Appointment.STATUS_PENDING,
         after_state=Appointment.STATUS_CONFIRMED,
     )
+
+    if appt.vehicle.customer.user_id:
+        from django.urls import reverse
+        from core.services import notify_user
+        notify_user(
+            recipient=appt.vehicle.customer.user,
+            title=f"Lịch hẹn #{appt.pk} đã được xác nhận",
+            message=f"Xe {appt.vehicle.plate_normalized} đã được gara duyệt lịch tiếp nhận.",
+            link=reverse("appointments:appointment_detail", args=[appt.pk]),
+            icon="bi-calendar2-check-fill",
+            color="success",
+        )
 
     return appt
 

@@ -36,6 +36,17 @@ class AppointmentSlot(models.Model):
             ]
         ).count()
 
+    @property
+    def remaining_capacity(self):
+        """Số chỗ còn trống trong khung giờ."""
+        rem = self.capacity - self.occupancy()
+        return rem if rem > 0 else 0
+
+    @property
+    def is_full(self):
+        """True nếu khung giờ đã đủ chỗ."""
+        return self.remaining_capacity <= 0
+
     def has_capacity(self):
         return self.occupancy() < self.capacity
 

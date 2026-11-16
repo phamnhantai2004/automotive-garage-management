@@ -27,34 +27,54 @@
 <div class="table-wrapper">
     {% if page.object_list %}
     <div class="table-responsive">
-        <table class="table mb-0">
+        <table class="table mb-0 align-middle">
             <thead>
-                <tr><th>#</th><th>Xe</th><th>Khách</th><th>Khung giờ</th><th>Trạng thái</th><th></th></tr>
+                <tr>
+                    <th>#</th>
+                    <th>Biển số xe</th>
+                    <th>Khách hàng</th>
+                    <th>Khung giờ hẹn</th>
+                    <th>Nhu cầu</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Hành động</th>
+                </tr>
             </thead>
             <tbody>
                 {% for a in page.object_list %}
                 <tr>
-                    <td>#{{ a.pk }}</td>
-                    <td class="fw-semibold">{{ a.vehicle.plate_normalized }}</td>
-                    <td>{{ a.vehicle.customer.full_name }}</td>
-                    <td>{{ a.slot.start_at|date:"d/m H:i" }} – {{ a.slot.end_at|date:"H:i" }}</td>
-                    <td><span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span></td>
-                    <td class="d-flex gap-1">
-                        <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
-                        {% if a.status == 'PENDING' %}
-                        <form method="post" action="{% url 'appointments:appointment_confirm' a.pk %}" style="display:inline;">
-                            {% csrf_token %}
-                            <button class="btn btn-sm btn-success" data-confirm="Xác nhận lịch này?" title="Xác nhận lịch">
-                                <i class="bi bi-check"></i>
-                            </button>
-                        </form>
-                        {% elif a.status == 'CONFIRMED' %}
-                        <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ a.pk }}" class="btn btn-sm btn-primary" title="Tiếp nhận xe vào xưởng">
-                            <i class="bi bi-car-front"></i> Tiếp nhận
-                        </a>
-                        {% endif %}
+                    <td class="text-muted">#{{ a.pk }}</td>
+                    <td class="fw-bold">{{ a.vehicle.plate_normalized }}</td>
+                    <td>
+                        <div>{{ a.vehicle.customer.full_name }}</div>
+                        <small class="text-muted">{{ a.vehicle.customer.phone }}</small>
                     </td>
-
+                    <td>
+                        <div>{{ a.slot.start_at|date:"d/m/Y" }}</div>
+                        <small class="text-muted">{{ a.slot.start_at|date:"H:i" }} – {{ a.slot.end_at|date:"H:i" }}</small>
+                    </td>
+                    <td>{{ a.need|truncatechars:35 }}</td>
+                    <td><span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span></td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
+                            {% if a.status == 'PENDING' %}
+                            <form method="post" action="{% url 'appointments:appointment_confirm' a.pk %}" style="display:inline;">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-success"
+                                        data-confirm="Xác nhận duyệt lịch hẹn #{{ a.pk }} này?"
+                                        data-confirm-title="Xác nhận lịch hẹn #{{ a.pk }}"
+                                        data-confirm-detail="<div><strong>Xe:</strong> {{ a.vehicle.plate_normalized }} • {{ a.vehicle.customer.full_name }}</div><div><strong>Khung giờ:</strong> {{ a.slot.start_at|date:'H:i' }} – {{ a.slot.end_at|date:'H:i' }} ({{ a.slot.start_at|date:'d/m/Y' }})</div><div><strong>Nhu cầu:</strong> {{ a.need|escape }}</div>"
+                                        title="Xác nhận lịch">
+                                    <i class="bi bi-check-lg me-1"></i>Duyệt
+                                </button>
+                            </form>
+                            {% elif a.status == 'CONFIRMED' %}
+                            <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ a.pk }}" class="btn btn-sm btn-primary" title="Tiếp nhận xe vào xưởng">
+                                <i class="bi bi-car-front me-1"></i>Tiếp nhận
+                            </a>
+                            {% endif %}
+                        </div>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
