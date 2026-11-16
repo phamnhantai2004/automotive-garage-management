@@ -110,3 +110,18 @@ class User(AbstractUser):
     @property
     def is_manager(self):
         return self.role == self.ROLE_MANAGER
+
+    @property
+    def is_admin(self):
+        """Admin hệ thống (superuser)."""
+        return self.is_active and self.is_superuser
+
+    @property
+    def can_manage_customers(self):
+        """Cả Quản lý (manager) và Admin (superuser) đều được xem/quản lý thông tin khách hàng."""
+        return self.is_active and (self.role == self.ROLE_MANAGER or self.is_superuser)
+
+    @property
+    def can_edit_customer(self):
+        """Chỉ Admin (superuser) mới có quyền thay đổi thông tin khách hàng."""
+        return self.is_active and self.is_superuser

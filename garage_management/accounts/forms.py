@@ -29,11 +29,11 @@ class RegisterCustomerForm(forms.Form):
     )
     password = forms.CharField(
         label="Mật khẩu",
-        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+        widget=forms.PasswordInput(attrs={"class": "form-control", "placeholder": "••••••••"}),
     )
     confirm_password = forms.CharField(
         label="Xác nhận mật khẩu",
-        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+        widget=forms.PasswordInput(attrs={"class": "form-control", "placeholder": "••••••••"}),
     )
 
     def clean_email(self):
@@ -66,7 +66,7 @@ class LoginForm(forms.Form):
     )
     password = forms.CharField(
         label="Mật khẩu",
-        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+        widget=forms.PasswordInput(attrs={"class": "form-control", "placeholder": "Nhập mật khẩu của bạn"}),
     )
     next = forms.CharField(widget=forms.HiddenInput, required=False)
 

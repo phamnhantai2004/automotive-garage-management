@@ -23,8 +23,27 @@ def require_role(*roles):
 
 
 def require_manager(view_func):
-    """Decorator: chỉ cho phép manager."""
-    return require_role("manager")(view_func)
+    """Decorator: cho phép manager hoặc admin (superuser)."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            raise PermissionDenied("Chưa đăng nhập.")
+        if request.user.role != "manager" and not request.user.is_superuser:
+            raise PermissionDenied("Bạn không có quyền truy cập.")
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
+def require_admin(view_func):
+    """Decorator: chỉ cho phép admin (is_superuser)."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            raise PermissionDenied("Chưa đăng nhập.")
+        if not request.user.is_superuser:
+            raise PermissionDenied("Chỉ Admin mới có quyền thực hiện thao tác này.")
+        return view_func(request, *args, **kwargs)
+    return _wrapped
 
 
 def require_technician(view_func):

@@ -56,3 +56,21 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     )
+
+    def has_module_permission(self, request):
+        if not request.user.is_authenticated:
+            return False
+        return request.user.is_superuser or getattr(request.user, "role", None) == "manager"
+
+    def has_view_permission(self, request, obj=None):
+        if not request.user.is_authenticated:
+            return False
+        return request.user.is_superuser or getattr(request.user, "role", None) == "manager"
+
+    def has_change_permission(self, request, obj=None):
+        if not request.user.is_authenticated:
+            return False
+        if obj is not None and obj.role == User.ROLE_CUSTOMER:
+            # Chỉ Admin (superuser) mới có quyền thay đổi thông tin khách hàng
+            return request.user.is_superuser
+        return super().has_change_permission(request, obj=obj)
