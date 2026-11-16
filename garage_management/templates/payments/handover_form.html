@@ -54,20 +54,20 @@
             <div class="card-body">
                 <div class="row text-center">
                     <div class="col-4 border-end">
-                        <small class="text-muted d-block">Tổng tiền sửa chữa</small>
-                        <strong class="text-primary fs-5">{{ total_due|floatformat:0 }} ₫</strong>
+                        <small class="text-muted d-block mb-1">Tổng tiền sửa chữa</small>
+                        <span class="price-badge fs-6">{{ total_due|vnd }} ₫</span>
                     </div>
                     <div class="col-4 border-end">
-                        <small class="text-muted d-block">Đã thanh toán</small>
-                        <strong class="text-success fs-5">{{ total_paid|floatformat:0 }} ₫</strong>
+                        <small class="text-muted d-block mb-1">Đã thanh toán</small>
+                        <span class="price-badge price-badge-success fs-6">{{ total_paid|vnd }} ₫</span>
                     </div>
                     <div class="col-4">
-                        <small class="text-muted d-block">Còn lại</small>
+                        <small class="text-muted d-block mb-1">Còn lại</small>
                         {% if remaining_due <= 0 %}
-                        <strong class="text-success fs-5">0 ₫</strong>
+                        <span class="price-badge price-badge-success fs-6">0 ₫</span>
                         <span class="badge bg-success-subtle text-success border border-success-subtle d-block mt-1">Đã thanh toán đủ</span>
                         {% else %}
-                        <strong class="text-danger fs-5">{{ remaining_due|floatformat:0 }} ₫</strong>
+                        <span class="price-badge price-badge-danger fs-6">{{ remaining_due|vnd }} ₫</span>
                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle d-block mt-1">Chưa thu hết</span>
                         {% endif %}
                     </div>
@@ -76,7 +76,7 @@
                 <div class="alert alert-warning d-flex align-items-center mt-3 mb-0" role="alert">
                     <i class="bi bi-exclamation-triangle-fill fs-5 me-2"></i>
                     <div>
-                        Xe còn nợ <strong>{{ remaining_due|floatformat:0 }} ₫</strong>. 
+                        Xe còn nợ <strong>{{ remaining_due|vnd }} ₫</strong>. 
                         Bạn cần <a href="{% url 'payments:payment_create' order.pk %}" class="alert-link">thu tiền đủ</a> trước khi thực hiện bàn giao xe.
                     </div>
                 </div>
@@ -118,7 +118,10 @@
                         <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary">
                             Hủy bỏ
                         </a>
-                        <button type="submit" class="btn btn-success px-4" {% if remaining_due > 0 %}disabled{% endif %} data-loading-text="Đang xử lý...">
+                        <button type="submit" class="btn btn-success px-4" {% if remaining_due > 0 %}disabled{% endif %}
+                                data-loading-text="Đang xử lý..."
+                                data-confirm="Xác nhận hoàn tất bàn giao xe {{ order.vehicle.plate_normalized }} cho khách hàng và đóng phiếu sửa chữa {{ order.code }}?"
+                                data-confirm-title="Xác nhận bàn giao xe">
                             <i class="bi bi-check-circle-fill me-2"></i>Xác nhận bàn giao xe
                         </button>
                     </div>

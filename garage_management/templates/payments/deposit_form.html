@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Đặt cọc trước 30% – Phiếu {{ order.code }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i>
+            </a>
+            <div>
+                <h1 class="h4 fw-bold mb-0">
+                    <i class="bi bi-bank2 text-primary me-2"></i>Chuyển khoản Đặt cọc trước (~30% Hóa đơn)
+                </h1>
+                <small class="text-muted">
+                    Phiếu sửa chữa: <strong>{{ order.code }}</strong> • Xe: <strong>{{ order.vehicle.plate_normalized }}</strong> ({{ order.vehicle.brand }} {{ order.vehicle.model }})
+                </small>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- Cột trái: Thông tin chuyển khoản ngân hàng & Tóm tắt hóa đơn -->
+            <div class="col-md-5">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-primary text-white fw-bold">
+                        <i class="bi bi-qr-code-scan me-2"></i>Thông tin tài khoản nhận cọc
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="text-center p-3 bg-light rounded-3 border mb-3">
+                            <div class="bg-white d-inline-flex flex-column align-items-center justify-content-center p-3 rounded-3 shadow-sm border mb-2">
+                                <i class="bi bi-qr-code text-dark" style="font-size: 5.5rem; line-height: 1;"></i>
+                                <span class="badge bg-primary mt-2">VietQR • Chuyển khoản 24/7</span>
+                            </div>
+                            <div class="small text-muted">Quét mã hoặc chuyển khoản theo thông tin bên dưới</div>
+                        </div>
+
+                        <ul class="list-group list-group-flush small">
+                            <li class="list-group-item d-flex justify-content-between px-0 py-2">
+                                <span class="text-muted">Ngân hàng:</span>
+                                <span class="fw-bold text-dark">Vietcombank (VCB)</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0 py-2">
+                                <span class="text-muted">Số tài khoản:</span>
+                                <span class="fw-bold text-primary fs-6">1029 3847 56</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0 py-2">
+                                <span class="text-muted">Chủ tài khoản:</span>
+                                <span class="fw-bold text-dark">GARA O TO GARAMANAGER</span>
+                            </li>
+                            <li class="list-group-item px-0 py-2">
+                                <span class="text-muted d-block mb-1">Nội dung chuyển khoản:</span>
+                                <div class="p-2 bg-warning-subtle text-dark fw-bold rounded border border-warning-subtle text-center">
+                                    {{ default_transfer_note }}
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cột phải: Chi tiết hóa đơn & Form xác nhận đặt cọc 30% -->
+            <div class="col-md-7">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-light fw-bold">
+                        <i class="bi bi-receipt-cutoff text-primary me-2"></i>Chi tiết hóa đơn & Mức đặt cọc
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="p-3 bg-light rounded-3 border mb-4">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted small">Khách hàng:</span>
+                                <span class="fw-bold text-dark">{{ order.customer.full_name }} ({{ order.customer.phone }})</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-muted small">Tổng tiền hóa đơn / báo giá:</span>
+                                <span class="price-badge">{{ invoice_total|vnd }} ₫</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-muted small">Đã thanh toán / đặt cọc trước đó:</span>
+                                <span class="price-badge price-badge-success">{{ total_paid|vnd }} ₫</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                                <span class="text-muted small">Số tiền còn lại trên phiếu:</span>
+                                <span class="price-badge price-badge-danger">{{ remaining_due|vnd }} ₫</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center pt-1">
+                                <span class="fw-bold text-primary">
+                                    <i class="bi bi-stars me-1"></i>Mức cọc trước đề xuất (30%):
+                                </span>
+                                <span class="price-badge fs-6">{{ suggested_30|vnd }} ₫</span>
+                            </div>
+                        </div>
+
+                        {% if remaining_due > 0 and invoice_total > 0 %}
+                        <form method="post" novalidate id="depositForm">
+                            {% csrf_token %}
+                            {{ form.request_key }}
+
+                            <!-- Chọn nhanh tỷ lệ đặt cọc -->
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-muted text-uppercase">
+                                    Chọn nhanh mức cọc chuyển khoản:
+                                </label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-primary deposit-preset-btn active" data-amount="{{ suggested_30|floatformat:0 }}">
+                                        Cọc 30% ({{ suggested_30|vnd }} ₫)
+                                    </button>
+                                    {% if suggested_40 > suggested_30 %}
+                                    <button type="button" class="btn btn-sm btn-outline-primary deposit-preset-btn" data-amount="{{ suggested_40|floatformat:0 }}">
+                                        Cọc 40% ({{ suggested_40|vnd }} ₫)
+                                    </button>
+                                    {% endif %}
+                                    {% if suggested_50 > suggested_40 %}
+                                    <button type="button" class="btn btn-sm btn-outline-primary deposit-preset-btn" data-amount="{{ suggested_50|floatformat:0 }}">
+                                        Cọc 50% ({{ suggested_50|vnd }} ₫)
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold" for="{{ form.amount.id_for_label }}">
+                                    {{ form.amount.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.amount }}
+                                <div class="form-text small">
+                                    Phương thức thanh toán: <strong class="text-primary"><i class="bi bi-bank me-1"></i>Chuyển khoản ngân hàng</strong> (Tự động gửi thông báo cho Quản lý gara).
+                                </div>
+                                {% if form.amount.errors %}
+                                <div class="text-danger small mt-1">{% for e in form.amount.errors %}{{ e }}{% endfor %}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold" for="{{ form.note.id_for_label }}">
+                                    {{ form.note.label }}
+                                </label>
+                                {{ form.note }}
+                                {% if form.note.errors %}
+                                <div class="text-danger small mt-1">{% for e in form.note.errors %}{{ e }}{% endfor %}</div>
+                                {% endif %}
+                            </div>
+
+                            {% if form.non_field_errors %}
+                            <div class="alert alert-danger mb-3">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+                            {% endif %}
+
+                            <div class="d-flex justify-content-end gap-2 pt-3 border-top mt-4">
+                                <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary">Quay lại</a>
+                                <button type="submit" class="btn btn-success px-4 fw-bold shadow-sm" id="btnSubmitDeposit"
+                                        data-confirm="Bạn xác nhận đã chuyển khoản đặt cọc trước cho phiếu {{ order.code }}?"
+                                        data-confirm-title="Xác nhận chuyển khoản đặt cọc (~30%)">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Xác nhận đã chuyển khoản cọc
+                                </button>
+                            </div>
+                        </form>
+                        {% else %}
+                        <div class="alert alert-info mb-0">
+                            <i class="bi bi-info-circle-fill me-1"></i>
+                            {% if invoice_total <= 0 %}
+                            Phiếu sửa chữa này hiện chưa có hóa đơn / báo giá để tính tiền đặt cọc.
+                            {% else %}
+                            Phiếu sửa chữa này đã được thanh toán đầy đủ.
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const amountInput = document.getElementById('id_amount');
+    const noteInput = document.getElementById('id_note');
+    const presetBtns = document.querySelectorAll('.deposit-preset-btn');
+    const submitBtn = document.getElementById('btnSubmitDeposit');
+    const invoiceTotal = parseFloat('{{ invoice_total|default:0 }}') || 0;
+
+    function updateConfirmSummary() {
+        if (!submitBtn || !amountInput) return;
+        const val = parseFloat(amountInput.value || 0);
+        const formatted = new Intl.NumberFormat('vi-VN').format(val) + ' ₫';
+        const pct = invoiceTotal > 0 ? Math.round((val / invoiceTotal) * 100) : 30;
+        const noteVal = noteInput ? noteInput.value : '';
+
+        submitBtn.dataset.confirmDetail = `
+            <div class="d-flex justify-content-between mb-1">
+                <span>Phiếu sửa chữa:</span>
+                <strong class="text-dark">{{ order.code }} ({{ order.vehicle.plate_normalized }})</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+                <span>Phương thức:</span>
+                <strong class="text-primary">Chuyển khoản ngân hàng</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+                <span>Số tiền đặt cọc (~${pct}%):</span>
+                <strong class="text-success fs-6">${formatted}</strong>
+            </div>
+            <div class="pt-1 border-top small text-muted">
+                Nội dung CK: <strong>${noteVal}</strong>
+            </div>
+        `;
+    }
+
+    presetBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            presetBtns.forEach(b => {
+                b.classList.remove('btn-primary', 'active');
+                b.classList.add('btn-outline-primary');
+            });
+            this.classList.remove('btn-outline-primary');
+            this.classList.add('btn-primary', 'active');
+            if (amountInput) {
+                amountInput.value = this.dataset.amount.replace(/\D/g, '');
+                updateConfirmSummary();
+            }
+        });
+    });
+
+    if (amountInput) amountInput.addEventListener('input', updateConfirmSummary);
+    if (noteInput) noteInput.addEventListener('input', updateConfirmSummary);
+    updateConfirmSummary();
+});
+</script>
+{% endblock %}
+

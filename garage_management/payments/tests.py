@@ -10,8 +10,16 @@ from accounts.models import User
 from catalog.models import CatalogItem
 from customers.models import CustomerProfile, Vehicle
 from garage_management.api_utils import BusinessError
+from core.models import Notification
 from payments.models import Payment
-from payments.services import _calc_total_due, _calc_total_paid, handover_vehicle, record_payment
+from payments.services import (
+    _calc_total_due,
+    _calc_total_paid,
+    calc_suggested_deposit,
+    handover_vehicle,
+    record_customer_deposit,
+    record_payment,
+)
 from quotations.models import Quotation
 from quotations.services import add_quotation_line, create_quotation, decide_quotation, send_quotation
 from workshop.models import Handover, RepairOrder
@@ -241,3 +249,42 @@ class PaymentTests(TestCase):
         # Tổng phải thu chỉ là 500.000, không phải 600.000
         due = _calc_total_due(order2)
         self.assertEqual(due, Decimal("500000"))
+
+    def test_customer_deposit_30_percent_by_transfer_and_notifies_manager(self):
+        """Khách hàng có thể đặt cọc trước ~30% hóa đơn bằng chuyển khoản và gửi thông báo cho quản lý."""
+        # Tổng hóa đơn duyệt là 500.000 -> 30% là 150.000
+        self.assertEqual(calc_suggested_deposit(Decimal("500000"), 30), Decimal("150000"))
+
+        deposit_payment = record_customer_deposit(
+            actor=self.cust_user,
+            order=self.order,
+            request_key=uuid.uuid4().hex,
+            note="COC RO-TEST 30%",
+        )
+        self.assertEqual(deposit_payment.amount, Decimal("150000"))
+        self.assertEqual(deposit_payment.method, Payment.METHOD_TRANSFER)
+        self.assertEqual(deposit_payment.payment_type, Payment.TYPE_DEPOSIT)
+        self.assertEqual(_calc_total_paid(self.order), Decimal("150000"))
+
+        # Kiểm tra thông báo gửi về cho quản lý
+        mgr_notif = Notification.objects.filter(
+            recipient=self.manager,
+            title__icontains="150,000",
+        ).first()
+        self.assertIsNotNone(mgr_notif)
+        self.assertIn(self.order.code, mgr_notif.title)
+        self.assertIn("30%", mgr_notif.title)
+
+        # Khi xe hoàn tất (READY), quản lý chỉ cần thu nốt 70% còn lại (350.000)
+        self.order.status = RepairOrder.STATUS_READY
+        self.order.save(update_fields=["status"])
+        final_payment = record_payment(
+            actor=self.manager,
+            order=self.order,
+            amount=Decimal("350000"),
+            method=Payment.METHOD_TRANSFER,
+            request_key=uuid.uuid4().hex,
+        )
+        self.assertEqual(final_payment.amount, Decimal("350000"))
+        self.assertEqual(_calc_total_paid(self.order), Decimal("500000"))
+

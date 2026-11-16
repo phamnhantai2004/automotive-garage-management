@@ -14,6 +14,13 @@ class Payment(models.Model):
         (METHOD_TRANSFER, "Chuyển khoản"),
     ]
 
+    TYPE_SETTLEMENT = "SETTLEMENT"
+    TYPE_DEPOSIT = "DEPOSIT"
+    TYPE_CHOICES = [
+        (TYPE_SETTLEMENT, "Thanh toán phiếu"),
+        (TYPE_DEPOSIT, "Đặt cọc trước (30%)"),
+    ]
+
     order = models.ForeignKey(
         "workshop.RepairOrder", on_delete=models.PROTECT,
         related_name="payments", verbose_name="Phiếu sửa chữa",
@@ -23,6 +30,12 @@ class Payment(models.Model):
     )
     method = models.CharField(
         "Phương thức", max_length=16, choices=METHOD_CHOICES,
+    )
+    payment_type = models.CharField(
+        "Loại khoản thu", max_length=16, choices=TYPE_CHOICES, default=TYPE_SETTLEMENT,
+    )
+    note = models.CharField(
+        "Ghi chú / Nội dung chuyển khoản", max_length=255, blank=True, default="",
     )
     request_key = models.CharField(
         "Khóa chống lặp", max_length=32, unique=True,

@@ -21,17 +21,17 @@
                         <span class="fw-bold">{{ order.vehicle.plate_normalized }}</span>
                     </div>
                     <hr class="my-2">
-                    <div class="d-flex justify-content-between mb-1">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-muted small">Tổng phải thu:</span>
-                        <span class="fw-bold">{{ total_due|floatformat:0 }} ₫</span>
+                        <span class="price-badge">{{ total_due|vnd }} ₫</span>
                     </div>
-                    <div class="d-flex justify-content-between mb-1">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-muted small">Đã thu trước đó:</span>
-                        <span class="text-success fw-bold">{{ total_paid|floatformat:0 }} ₫</span>
+                        <span class="price-badge price-badge-success">{{ total_paid|vnd }} ₫</span>
                     </div>
-                    <div class="d-flex justify-content-between">
+                    <div class="d-flex justify-content-between align-items-center pt-1">
                         <span class="fw-bold text-dark">Số tiền còn thiếu:</span>
-                        <span class="fs-5 fw-bold text-danger">{{ remaining_due|floatformat:0 }} ₫</span>
+                        <span class="price-badge price-badge-danger fs-6">{{ remaining_due|vnd }} ₫</span>
                     </div>
                 </div>
 
@@ -39,7 +39,14 @@
                     {% csrf_token %}
 
                     <div class="mb-3">
-                        <label class="form-label fw-bold">{{ form.amount.label }} (*):</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-bold mb-0" for="{{ form.amount.id_for_label }}">{{ form.amount.label }} (*):</label>
+                            {% if remaining_due > 0 %}
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="btnFillRemaining" data-remaining="{{ remaining_due|floatformat:0 }}">
+                                Thu đủ còn thiếu ({{ remaining_due|vnd }} ₫)
+                            </button>
+                            {% endif %}
+                        </div>
                         {{ form.amount }}
                         {% if form.amount.errors %}
                         <div class="text-danger small mt-1">{{ form.amount.errors }}</div>
@@ -62,7 +69,9 @@
 
                     <div class="d-flex justify-content-end gap-2 pt-3 border-top">
                         <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary">Hủy bỏ</a>
-                        <button type="submit" class="btn btn-success px-4 fw-semibold" data-confirm="Xác nhận ghi nhận khoản thanh toán này?">
+                        <button type="submit" class="btn btn-success px-4 fw-semibold" id="btnConfirmPay"
+                                data-confirm="Xác nhận ghi nhận khoản thanh toán cho phiếu {{ order.code }}?"
+                                data-confirm-title="Xác nhận thu tiền thanh toán">
                             <i class="bi bi-check-circle me-1"></i> Xác nhận thu tiền
                         </button>
                     </div>
@@ -71,5 +80,47 @@
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const amountInput = document.getElementById('id_amount');
+    const methodSelect = document.getElementById('id_method');
+    const btnFill = document.getElementById('btnFillRemaining');
+    const btnPay = document.getElementById('btnConfirmPay');
+
+    function updatePaySummary() {
+        if (!btnPay || !amountInput) return;
+        const val = parseFloat(amountInput.value || 0);
+        const formatted = new Intl.NumberFormat('vi-VN').format(val) + ' ₫';
+        const methodText = methodSelect && methodSelect.options[methodSelect.selectedIndex]
+            ? methodSelect.options[methodSelect.selectedIndex].text
+            : '';
+        btnPay.dataset.confirmDetail = `
+            <div class="d-flex justify-content-between mb-1">
+                <span>Phiếu sửa chữa:</span>
+                <strong class="text-dark">{{ order.code }} ({{ order.vehicle.plate_normalized }})</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+                <span>Phương thức:</span>
+                <strong class="text-primary">${methodText}</strong>
+            </div>
+            <div class="d-flex justify-content-between pt-1 border-top">
+                <span>Số tiền thu:</span>
+                <strong class="text-success fs-6">${formatted}</strong>
+            </div>
+        `;
+    }
+
+    if (btnFill && amountInput) {
+        btnFill.addEventListener('click', function() {
+            amountInput.value = this.dataset.remaining.replace(/\D/g, '');
+            updatePaySummary();
+        });
+    }
+    if (amountInput) amountInput.addEventListener('input', updatePaySummary);
+    if (methodSelect) methodSelect.addEventListener('change', updatePaySummary);
+    updatePaySummary();
+});
+</script>
 {% endblock %}
 
