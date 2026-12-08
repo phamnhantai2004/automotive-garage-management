@@ -27,10 +27,40 @@
                     <tr><th class="text-white">Dòng xe</th><td>{{ vehicle.model }}</td></tr>
                     <tr><th class="text-white">Năm SX</th><td>{{ vehicle.manufacture_year }}</td></tr>
                     <tr><th class="text-white">Chủ xe</th><td>{{ vehicle.customer.full_name }}</td></tr>
+                    <tr>
+                        <th class="text-white">Bảo dưỡng định kỳ</th>
+                        <td>
+                            {% if vehicle.next_service_odometer or vehicle.next_service_date %}
+                            <div class="fw-bold text-primary">
+                                {% if vehicle.next_service_odometer %}{{ vehicle.next_service_odometer|vnd }} km{% endif %}
+                                {% if vehicle.next_service_date %} • {{ vehicle.next_service_date|date:"d/m/Y" }}{% endif %}
+                            </div>
+                            {% if vehicle.is_maintenance_due %}
+                            <span class="badge bg-warning text-dark mt-1">
+                                <i class="bi bi-bell-fill me-1"></i>Sắp đến / Đến kỳ bảo dưỡng
+                            </span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted">Tự động cập nhật (+5.000 km / 6 tháng) sau khi bàn giao</span>
+                            {% endif %}
+                        </td>
+                    </tr>
                 </table>
-                <a href="{% url 'customers:vehicle_update' vehicle.pk %}" class="btn btn-outline-primary btn-sm w-100 mt-3">
-                    <i class="bi bi-pencil me-2"></i>Chỉnh sửa
-                </a>
+                <div class="d-grid gap-2 mt-3">
+                    <a href="{% url 'customers:vehicle_update' vehicle.pk %}" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-pencil me-2"></i>Chỉnh sửa thông tin xe
+                    </a>
+                    {% if user.role == 'manager' or user.is_superuser %}
+                    <form method="post" action="{% url 'customers:vehicle_remind' vehicle.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-warning btn-sm w-100 fw-semibold text-dark"
+                                data-confirm="Gửi thông báo nhắc lịch bảo dưỡng định kỳ (Chuông thông báo + Email) cho chủ xe {{ vehicle.plate_normalized }}?"
+                                data-confirm-title="Gửi nhắc bảo dưỡng định kỳ">
+                            <i class="bi bi-envelope-paper-heart me-1"></i>Gửi nhắc bảo dưỡng (Chuông + Email)
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>

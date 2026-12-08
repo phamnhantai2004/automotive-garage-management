@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h1 class="h3 fw-bold mb-1">Xin chào, {{ user.full_name }}! 👋</h1>
+        <h1 class="h3 fw-bold mb-1">Xin chào, {{ user.full_name }}!</h1>
         <p class="text-muted mb-0">Quản lý xe và lịch hẹn của bạn</p>
     </div>
     <a href="{% url 'appointments:appointment_book' %}" class="btn btn-primary">
@@ -25,13 +25,16 @@
                 <ul class="list-group list-group-flush">
                     {% for v in vehicles %}
                     {% with active_order=v.active_repair_order %}
-                    <li class="list-group-item d-flex align-items-center gap-3 py-3 {% if active_order %}bg-secondary bg-opacity-10 text-muted{% endif %}" {% if active_order %}style="opacity: 0.78;"{% endif %}>
-                        <div class="{% if active_order %}bg-secondary bg-opacity-25 text-secondary{% else %}bg-primary bg-opacity-10 text-primary{% endif %} rounded-3 p-3">
-                            <i class="bi {% if active_order %}bi-wrench-adjustable-circle{% else %}bi-car-front{% endif %} fs-5"></i>
+                    <li class="list-group-item d-flex align-items-center gap-3 py-3 {% if active_order %}bg-secondary bg-opacity-10 text-muted{% endif %}"
+                        {% if active_order %}style="opacity: 0.78;" {% endif %}>
+                        <div
+                            class="{% if active_order %}bg-secondary bg-opacity-25 text-secondary{% else %}bg-primary bg-opacity-10 text-primary{% endif %} rounded-3 p-3">
+                            <i
+                                class="bi {% if active_order %}bi-wrench-adjustable-circle{% else %}bi-car-front{% endif %} fs-5"></i>
                         </div>
                         <div class="flex-grow-1">
                             <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <span class="fw-bold {% if active_order %}text-secondary{% endif %}">{{ v.plate_normalized }}</span>
+                                <span class="fw-bold {% if active_order %}text-secondary{% endif %}">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }}) - {{ v.plate_normalized }}</span>
                                 {% if active_order %}
                                 <span class="badge bg-secondary text-white">
                                     <i class="bi bi-tools me-1"></i>Đang sửa ({{ active_order.get_status_display }})
@@ -40,19 +43,28 @@
                                 <span class="badge bg-success-subtle text-success">Sẵn sàng</span>
                                 {% endif %}
                             </div>
-                            <small class="text-muted">{{ v.brand }} {{ v.model }} ({{ v.manufacture_year }})</small>
+                            {% if v.next_service_odometer or v.next_service_date %}
+                            <small class="text-primary fw-semibold">
+                                <i class="bi bi-calendar2-heart me-1"></i>Bảo dưỡng kế tiếp:
+                                {% if v.next_service_odometer %}{{ v.next_service_odometer|vnd }} km{% endif %}
+                                {% if v.next_service_date %} ({{ v.next_service_date|date:"d/m/Y" }}){% endif %}
+                            </small>
+                            {% endif %}
                         </div>
                         <div class="d-flex gap-1">
                             {% if active_order %}
-                            <button type="button" class="btn btn-sm btn-secondary" disabled title="Xe đang sửa ở gara, không thể đặt lịch">
+                            <button type="button" class="btn btn-sm btn-secondary" disabled
+                                title="Xe đang sửa ở gara, không thể đặt lịch">
                                 <i class="bi bi-lock-fill me-1"></i>Đang sửa
                             </button>
                             {% else %}
-                            <a href="{% url 'appointments:appointment_book' %}?vehicle_id={{ v.pk }}" class="btn btn-sm btn-primary" title="Đặt lịch sửa xe này">
+                            <a href="{% url 'appointments:appointment_book' %}?vehicle_id={{ v.pk }}"
+                                class="btn btn-sm btn-primary" title="Đặt lịch sửa xe này">
                                 <i class="bi bi-calendar-plus me-1"></i>Đặt lịch
                             </a>
                             {% endif %}
-                            <a href="{% url 'customers:vehicle_detail' v.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết xe">
+                            <a href="{% url 'customers:vehicle_detail' v.pk %}" class="btn btn-sm btn-outline-primary"
+                                title="Xem chi tiết xe">
                                 <i class="bi bi-eye"></i>
                             </a>
                         </div>
@@ -90,7 +102,7 @@
                                 <i class="bi bi-calendar-event fs-5"></i>
                             </div>
                             <div class="flex-grow-1">
-                                <div class="fw-semibold">{{ a.vehicle.plate_normalized }}</div>
+                                <div class="fw-semibold">{{ a.vehicle.brand }} {{ a.vehicle.model }} ({{ a.vehicle.manufacture_year }}) - {{ a.vehicle.plate_normalized }}</div>
                                 <small class="text-muted">{{ a.slot.start_at|date:"d/m/Y H:i" }}</small>
                             </div>
                             <span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span>
@@ -115,7 +127,8 @@
 <!-- Phiếu sửa chữa của bạn -->
 <div class="card shadow-sm border-0 mt-4">
     <div class="card-header bg-light d-flex justify-content-between align-items-center">
-        <span class="fw-semibold"><i class="bi bi-file-earmark-medical text-primary me-2"></i>Phiếu sửa chữa & bảo dưỡng gần đây</span>
+        <span class="fw-semibold"><i class="bi bi-file-earmark-medical text-primary me-2"></i>Phiếu sửa chữa & bảo dưỡng
+            gần đây</span>
     </div>
     <div class="card-body p-0">
         {% if orders %}
@@ -136,13 +149,14 @@
                     <tr>
                         <td><span class="badge bg-dark">{{ o.code }}</span></td>
                         <td>{{ o.received_at|date:"d/m/Y H:i" }}</td>
-                        <td><span class="fw-bold">{{ o.vehicle.plate_normalized }}</span> ({{ o.vehicle.brand }})</td>
+                        <td><span class="fw-bold">{{ o.vehicle.brand }} {{ o.vehicle.model }} ({{ o.vehicle.manufacture_year }})</span> - {{ o.vehicle.plate_normalized }}</td>
                         <td>{{ o.request|truncatechars:40 }}</td>
                         <td><span class="status-chip status-{{ o.status|lower }}">{{ o.get_status_display }}</span></td>
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
                                 {% if o.status != 'CANCELLED' and o.status != 'DELIVERED' %}
-                                <a href="{% url 'payments:customer_deposit' o.pk %}" class="btn btn-sm btn-success" title="Chuyển khoản đặt cọc trước 30%">
+                                <a href="{% url 'payments:customer_deposit' o.pk %}" class="btn btn-sm btn-success"
+                                    title="Chuyển khoản đặt cọc trước 30%">
                                     <i class="bi bi-bank me-1"></i>Cọc 30%
                                 </a>
                                 {% endif %}

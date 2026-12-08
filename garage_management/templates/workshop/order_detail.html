@@ -13,7 +13,15 @@
         <span class="status-chip status-{{ order.status|lower }}">{{ order.get_status_display }}</span>
     </div>
 
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'workshop:order_print_invoice' order.pk %}" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-printer me-1"></i> In Hóa đơn PDF
+        </a>
+        {% if order.status == 'READY' or order.status == 'DELIVERED' %}
+        <a href="{% url 'payments:handover_print' order.pk %}" target="_blank" class="btn btn-outline-success btn-sm fw-semibold">
+            <i class="bi bi-file-earmark-pdf me-1"></i> In Biên bản bàn giao PDF
+        </a>
+        {% endif %}
         {% if can_cancel %}
         <a href="{% url 'workshop:order_cancel' order.pk %}" class="btn btn-outline-danger btn-sm">
             <i class="bi bi-x-circle me-1"></i> Hủy phiếu
@@ -134,10 +142,16 @@
                     <span class="text-muted small">Đã thanh toán / Đặt cọc:</span>
                     <span class="price-badge price-badge-success">{{ total_paid|vnd }} ₫</span>
                 </div>
+                {% if has_pending_deposit %}
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-warning-emphasis small fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Cọc chờ xác nhận:</span>
+                    <span class="badge bg-warning text-dark price-text">{{ pending_deposit|vnd }} ₫</span>
+                </div>
+                {% endif %}
                 {% if has_deposit %}
                 <div class="mb-2">
                     <span class="badge bg-success-subtle text-success border border-success-subtle w-100 py-1">
-                        <i class="bi bi-check-circle-fill me-1"></i>Đã ghi nhận chuyển khoản đặt cọc trước
+                        <i class="bi bi-check-circle-fill me-1"></i>Quản lý đã xác nhận tiền đặt cọc
                     </span>
                 </div>
                 {% endif %}
@@ -148,6 +162,54 @@
                         {{ remaining_balance|vnd }} ₫
                     </span>
                 </div>
+                {% if has_pending_deposit %}
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <span class="text-muted small">Dự kiến còn lại (sau duyệt cọc):</span>
+                    <span class="price-badge fs-6">{{ remaining_after_pending|vnd }} ₫</span>
+                </div>
+
+                {% if user.role == 'manager' or user.is_superuser %}
+                <div class="alert alert-warning border-warning-subtle small mt-3 mb-0 p-2">
+                    <div class="fw-bold mb-2">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Có khoản cọc chờ xác nhận để trừ vào công nợ:
+                    </div>
+                    {% for dep in pending_deposits %}
+                    <div class="d-flex justify-content-between align-items-center gap-2 bg-white rounded border p-2 {% if not forloop.last %}mb-2{% endif %}">
+                        <div>
+                            <div class="fw-bold text-dark">{{ dep.amount|vnd }} ₫</div>
+                            <div class="text-muted" style="font-size:0.75rem;">{{ dep.note|truncatechars:40 }}</div>
+                        </div>
+                        <div class="d-flex gap-1">
+                            <form method="post" action="{% url 'payments:payment_confirm_deposit' dep.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="CONFIRMED">
+                                <button type="submit" class="btn btn-sm btn-success fw-semibold px-2 py-1"
+                                        data-confirm="Xác nhận đã nhận được khoản đặt cọc {{ dep.amount|vnd }} ₫ cho phiếu {{ order.code }}?"
+                                        data-confirm-title="Xác nhận tiền đặt cọc #{{ dep.pk }}">
+                                    <i class="bi bi-check-lg me-1"></i>Duyệt cọc
+                                </button>
+                            </form>
+                            <form method="post" action="{% url 'payments:payment_confirm_deposit' dep.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="REJECTED">
+                                <input type="hidden" name="note" value="Chưa nhận được chuyển khoản">
+                                <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1"
+                                        data-confirm="Từ chối khoản đặt cọc {{ dep.amount|vnd }} ₫ này?"
+                                        data-confirm-title="Từ chối cọc #{{ dep.pk }}" title="Từ chối">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="alert alert-info small mt-3 mb-0 py-2">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    Khoản cọc <strong>{{ pending_deposit|vnd }} ₫</strong> đang chờ Quản lý xác nhận và sẽ được trừ trực tiếp vào số tiền còn lại ngay sau khi duyệt.
+                </div>
+                {% endif %}
+                {% endif %}
 
                 {% if can_deposit %}
                 <div class="mt-3 pt-2 border-top">
@@ -369,9 +431,10 @@
                                 <th>Loại khoản thu</th>
                                 <th>Số tiền</th>
                                 <th>Phương thức</th>
+                                <th>Trạng thái</th>
                                 <th>Nội dung / Ghi chú</th>
                                 <th>Thời điểm</th>
-                                <th>Người thực hiện</th>
+                                <th class="text-end">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -391,9 +454,46 @@
                                 </td>
                                 <td><span class="price-badge price-badge-success">{{ p.amount|vnd }} ₫</span></td>
                                 <td>{{ p.get_method_display }}</td>
+                                <td>
+                                    {% if p.status == 'CONFIRMED' %}
+                                    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Đã xác nhận</span>
+                                    {% elif p.status == 'PENDING' %}
+                                    <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Chờ xác nhận</span>
+                                    {% elif p.status == 'REFUNDED' %}
+                                    <span class="badge bg-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>Đã hoàn cọc</span>
+                                    {% else %}
+                                    <span class="badge bg-danger">Từ chối</span>
+                                    {% endif %}
+                                </td>
                                 <td class="small text-muted">{{ p.note|default:"-" }}</td>
-                                <td>{{ p.paid_at|date:"d/m/Y H:i" }}</td>
-                                <td>{{ p.received_by.full_name }}</td>
+                                <td class="small">{{ p.paid_at|date:"d/m/Y H:i" }}</td>
+                                <td class="text-end">
+                                    {% if p.payment_type == 'DEPOSIT' and p.status == 'PENDING' and user.role == 'manager' or p.payment_type == 'DEPOSIT' and p.status == 'PENDING' and user.is_superuser %}
+                                    <div class="d-inline-flex gap-1">
+                                        <form method="post" action="{% url 'payments:payment_confirm_deposit' p.pk %}" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="decision" value="CONFIRMED">
+                                            <button type="submit" class="btn btn-sm btn-success fw-semibold"
+                                                    data-confirm="Xác nhận đã nhận được khoản chuyển khoản đặt cọc {{ p.amount|vnd }} ₫ cho phiếu {{ order.code }}?"
+                                                    data-confirm-title="Xác nhận tiền đặt cọc #{{ p.pk }}">
+                                                <i class="bi bi-check-lg me-1"></i>Xác nhận cọc
+                                            </button>
+                                        </form>
+                                        <form method="post" action="{% url 'payments:payment_confirm_deposit' p.pk %}" style="display:inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="decision" value="REJECTED">
+                                            <input type="hidden" name="note" value="Chưa nhận được chuyển khoản">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                    data-confirm="Từ chối khoản đặt cọc {{ p.amount|vnd }} ₫ này do chưa nhận được chuyển khoản?"
+                                                    data-confirm-title="Từ chối xác nhận cọc #{{ p.pk }}">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                    {% else %}
+                                    <small class="text-muted">{{ p.confirmed_by.full_name|default:p.received_by.full_name }}</small>
+                                    {% endif %}
+                                </td>
                             </tr>
                             {% endfor %}
                         </tbody>

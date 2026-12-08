@@ -202,6 +202,12 @@ class InspectionResult(models.Model):
     symptoms = models.TextField("Triệu chứng")
     findings = models.TextField("Phát hiện")
     recommendations = models.TextField("Đề xuất")
+    proposed_items = models.JSONField(
+        "Hạng mục đề xuất",
+        default=list,
+        blank=True,
+        help_text="Danh sách dịch vụ và phụ tùng KTV đề xuất kèm trạng thái bắt buộc/tự chọn.",
+    )
     inspected_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="inspections", verbose_name="Người kiểm tra",

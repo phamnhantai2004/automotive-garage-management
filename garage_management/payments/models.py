@@ -21,6 +21,17 @@ class Payment(models.Model):
         (TYPE_DEPOSIT, "Đặt cọc trước (30%)"),
     ]
 
+    STATUS_PENDING = "PENDING"
+    STATUS_CONFIRMED = "CONFIRMED"
+    STATUS_REJECTED = "REJECTED"
+    STATUS_REFUNDED = "REFUNDED"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Chờ quản lý xác nhận"),
+        (STATUS_CONFIRMED, "Đã xác nhận"),
+        (STATUS_REJECTED, "Từ chối"),
+        (STATUS_REFUNDED, "Đã hoàn cọc"),
+    ]
+
     order = models.ForeignKey(
         "workshop.RepairOrder", on_delete=models.PROTECT,
         related_name="payments", verbose_name="Phiếu sửa chữa",
@@ -34,6 +45,9 @@ class Payment(models.Model):
     payment_type = models.CharField(
         "Loại khoản thu", max_length=16, choices=TYPE_CHOICES, default=TYPE_SETTLEMENT,
     )
+    status = models.CharField(
+        "Trạng thái", max_length=16, choices=STATUS_CHOICES, default=STATUS_CONFIRMED,
+    )
     note = models.CharField(
         "Ghi chú / Nội dung chuyển khoản", max_length=255, blank=True, default="",
     )
@@ -45,8 +59,14 @@ class Payment(models.Model):
     )
     received_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
-        related_name="received_payments", verbose_name="Người thu",
+        related_name="received_payments", verbose_name="Người thực hiện",
     )
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True,
+        related_name="confirmed_payments", verbose_name="Người xác nhận",
+    )
+    confirmed_at = models.DateTimeField("Thời điểm xác nhận", null=True, blank=True)
     paid_at = models.DateTimeField("Thời điểm thu", auto_now_add=True)
 
     class Meta:

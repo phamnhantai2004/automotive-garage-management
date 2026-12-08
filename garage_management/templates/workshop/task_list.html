@@ -43,10 +43,36 @@
 
 <div class="table-wrapper">
     {% if page.object_list %}
+    {% if tab != 'done' %}
+    <!-- Thanh thao tác hoàn thành nhiều công việc cùng lúc -->
+    <form method="post" action="{% url 'workshop:task_bulk_complete' %}" id="bulkCompleteListForm">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'workshop:task_list' %}?tab=done">
+        <div id="bulkBarList" class="d-none bg-success-subtle border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-success fs-6" id="bulkCountList">0</span>
+                <span class="fw-semibold text-success-emphasis small">công việc sửa chữa đã chọn</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="text" name="result" class="form-control form-control-sm" style="width: 240px;"
+                       placeholder="Ghi chú kết quả chung (tùy chọn)...">
+                <button type="submit" class="btn btn-sm btn-success fw-bold"
+                        data-confirm="Xác nhận hoàn thành tất cả các công việc sửa chữa đã tích chọn và chuyển sang Danh mục đã thực hiện?">
+                    <i class="bi bi-check2-all me-1"></i>Hoàn thành các mục đã chọn
+                </button>
+            </div>
+        </div>
+    </form>
+    {% endif %}
     <div class="table-responsive">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
+                    {% if tab != 'done' %}
+                    <th class="text-center" style="width: 44px;">
+                        <input type="checkbox" class="form-check-input" id="selectAllListTasks" title="Chọn tất cả công việc sửa chữa" style="cursor: pointer;">
+                    </th>
+                    {% endif %}
                     <th>#</th>
                     <th>Mã phiếu</th>
                     <th>Phương tiện & Khách hàng</th>
@@ -61,6 +87,16 @@
             <tbody>
                 {% for task in page.object_list %}
                 <tr>
+                    {% if tab != 'done' %}
+                    <td class="text-center">
+                        {% if task.kind == 'REPAIR' and task.status != 'DONE' and task.status != 'CANCELLED' %}
+                        <input type="checkbox" name="task_ids" value="{{ task.pk }}" form="bulkCompleteListForm"
+                               class="form-check-input list-task-cb" style="width: 1.15rem; height: 1.15rem; cursor: pointer;">
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
                     <td class="text-muted">#{{ task.pk }}</td>
                     <td>
                         <a href="{% url 'workshop:order_detail' task.order_id %}" class="text-decoration-none">
@@ -136,4 +172,34 @@
     </div>
     {% endif %}
 </div>
+
+{% if tab != 'done' %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const selectAll = document.getElementById('selectAllListTasks');
+    const cbs = document.querySelectorAll('.list-task-cb');
+    const bulkBar = document.getElementById('bulkBarList');
+    const bulkCount = document.getElementById('bulkCountList');
+
+    function updateBulkBar() {
+        const checked = Array.from(cbs).filter(cb => cb.checked);
+        if (bulkCount) bulkCount.textContent = checked.length;
+        if (bulkBar) bulkBar.classList.toggle('d-none', checked.length === 0);
+        if (selectAll) {
+            selectAll.checked = cbs.length > 0 && checked.length === cbs.length;
+            selectAll.indeterminate = checked.length > 0 && checked.length < cbs.length;
+        }
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            cbs.forEach(cb => { cb.checked = selectAll.checked; });
+            updateBulkBar();
+        });
+    }
+    cbs.forEach(cb => cb.addEventListener('change', updateBulkBar));
+    updateBulkBar();
+});
+</script>
+{% endif %}
 {% endblock %}

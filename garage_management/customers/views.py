@@ -21,6 +21,7 @@ from .selectors import (
 from .services import (
     add_vehicle,
     deactivate_vehicle,
+    send_maintenance_reminder,
     update_customer_profile,
     update_vehicle,
 )
@@ -226,3 +227,19 @@ def vehicle_detail_view(request, pk):
         "vehicle": vehicle,
         "repair_orders": repair_orders,
     })
+
+
+@require_manager
+def vehicle_remind_maintenance_view(request, pk):
+    """Quản lý gửi thông báo nhắc lịch bảo dưỡng định kỳ (In-App + Email) cho chủ xe."""
+    if request.method == "POST":
+        try:
+            veh = send_maintenance_reminder(actor=request.user, vehicle_id=pk)
+            messages.success(
+                request,
+                f"Đã gửi thông báo nhắc bảo dưỡng định kỳ (Chuông + Email) cho chủ xe {veh.plate_normalized} ({veh.customer.full_name})."
+            )
+        except BusinessError as e:
+            messages.error(request, e.message)
+    return redirect(request.POST.get("next") or "customers:vehicle_detail", pk=pk)
+

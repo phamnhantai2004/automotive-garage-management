@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Lịch sử Nhập / Xuất kho Phụ tùng{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'catalog:catalog_list' %}?kind=PART" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Danh mục Phụ tùng
+        </a>
+        <h1 class="h4 fw-bold mb-0">
+            <i class="bi bi-clock-history text-primary me-2"></i>Lịch sử Biến động Kho Phụ tùng
+        </h1>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold"><i class="bi bi-box-seam me-2"></i>Nhật ký Nhập / Xuất / Kiểm kê Kho</span>
+        <span class="badge bg-secondary">{{ page.paginator.count }} giao dịch</span>
+    </div>
+    <div class="card-body p-0">
+        {% if page.object_list %}
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th>Thời điểm</th>
+                        <th>Mã & Tên phụ tùng</th>
+                        <th>Loại giao dịch</th>
+                        <th class="text-center">Số lượng biến động</th>
+                        <th class="text-center">Tồn sau GD</th>
+                        <th>Phiếu SC</th>
+                        <th>Ghi chú</th>
+                        <th>Người thực hiện</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mv in page.object_list %}
+                    <tr>
+                        <td class="small">{{ mv.created_at|date:"d/m/Y H:i" }}</td>
+                        <td>
+                            <span class="catalog-code-chip me-1">{{ mv.item.code }}</span>
+                            <strong>{{ mv.item.name }}</strong>
+                        </td>
+                        <td>
+                            {% if mv.movement_type == 'IN' %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                <i class="bi bi-box-arrow-in-down me-1"></i>{{ mv.get_movement_type_display }}
+                            </span>
+                            {% elif mv.movement_type == 'OUT' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                <i class="bi bi-box-arrow-up me-1"></i>{{ mv.get_movement_type_display }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                <i class="bi bi-sliders me-1"></i>{{ mv.get_movement_type_display }}
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center fw-bold {% if mv.quantity > 0 %}text-success{% elif mv.quantity < 0 %}text-danger{% else %}text-secondary{% endif %}">
+                            {% if mv.quantity > 0 %}+{{ mv.quantity }}{% else %}{{ mv.quantity }}{% endif %} {{ mv.item.unit }}
+                        </td>
+                        <td class="text-center fw-bold">{{ mv.stock_after }} {{ mv.item.unit }}</td>
+                        <td>
+                            {% if mv.order %}
+                            <a href="{% url 'workshop:order_detail' mv.order_id %}" class="badge bg-dark text-decoration-none">{{ mv.order.code }}</a>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td class="small text-muted">{{ mv.note }}</td>
+                        <td class="small">{{ mv.actor.full_name }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-5 text-center text-muted">
+            <i class="bi bi-box-seam fs-1 d-block mb-2 opacity-50"></i>
+            Chưa có giao dịch nhập/xuất kho phụ tùng nào.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

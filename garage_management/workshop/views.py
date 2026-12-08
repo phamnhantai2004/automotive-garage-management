@@ -44,6 +44,7 @@ def order_detail_view(request, pk):
     from payments.models import Payment
     from payments.services import (
         _calc_invoice_total,
+        _calc_pending_deposit,
         _calc_total_due,
         _calc_total_paid,
         calc_suggested_deposit,
@@ -61,32 +62,44 @@ def order_detail_view(request, pk):
 
     tasks = order.tasks.all().prefetch_related("assignments__technician").order_by("id")
     quotations = order.quotations.prefetch_related("lines").order_by("-created_at")
-    payments = order.payments.all().order_by("-paid_at")
+    payments = order.payments.select_related("received_by", "confirmed_by").order_by("-paid_at")
     completion_checks = order.completion_checks.all().order_by("-checked_at")
     audit_events = order.audit_events.select_related("actor").order_by("-created_at")
 
     total_due = _calc_total_due(order)
     invoice_total = _calc_invoice_total(order)
     total_paid = _calc_total_paid(order)
-    remaining_balance = (total_due if total_due > 0 else invoice_total) - total_paid
-    suggested_deposit_30 = min(calc_suggested_deposit(invoice_total, 30), max(remaining_balance, 0))
-    has_deposit = payments.filter(payment_type=Payment.TYPE_DEPOSIT).exists()
+    pending_deposit = _calc_pending_deposit(order)
+    remaining_balance = max((total_due if total_due > 0 else invoice_total) - total_paid, 0)
+    remaining_after_pending = max(remaining_balance - pending_deposit, 0)
+    suggested_deposit_30 = min(calc_suggested_deposit(invoice_total, 30), remaining_after_pending)
+    has_deposit = payments.filter(payment_type=Payment.TYPE_DEPOSIT, status=Payment.STATUS_CONFIRMED).exists()
+    pending_deposits = payments.filter(payment_type=Payment.TYPE_DEPOSIT, status=Payment.STATUS_PENDING)
+    has_pending_deposit = pending_deposit > 0
     can_deposit = (
         order.status not in (RepairOrder.STATUS_CANCELLED, RepairOrder.STATUS_DELIVERED)
         and invoice_total > 0
-        and remaining_balance > 0
+        and remaining_after_pending > 0
+        and not has_pending_deposit
     )
 
-    # Kiểm tra điều kiện hủy (US-23)
+    # Kiểm tra điều kiện hủy (US-23): cho phép hủy trước khi REPAIR bắt đầu (nếu có cọc sẽ tự động hoàn cọc)
     can_cancel = False
     if request.user.role == "manager" and order.status in (
-        RepairOrder.STATUS_RECEIVED, RepairOrder.STATUS_INSPECTING, RepairOrder.STATUS_WAITING_APPROVAL
+        RepairOrder.STATUS_RECEIVED,
+        RepairOrder.STATUS_INSPECTING,
+        RepairOrder.STATUS_WAITING_APPROVAL,
+        RepairOrder.STATUS_REPAIRING,
     ):
         has_started_repair = order.tasks.filter(
             kind=WorkTask.KIND_REPAIR,
             status__in=[WorkTask.STATUS_IN_PROGRESS, WorkTask.STATUS_DONE]
         ).exists()
-        can_cancel = not has_started_repair and not payments.exists()
+        has_settlement = payments.filter(
+            payment_type=Payment.TYPE_SETTLEMENT,
+            status=Payment.STATUS_CONFIRMED,
+        ).exists()
+        can_cancel = not has_started_repair and not has_settlement
 
     # Kỹ thuật viên đang hoạt động cho form phân công
     active_technicians = User.objects.filter(role=User.ROLE_TECHNICIAN, is_active=True)
@@ -101,9 +114,13 @@ def order_detail_view(request, pk):
         "total_due": total_due,
         "invoice_total": invoice_total,
         "total_paid": total_paid,
+        "pending_deposit": pending_deposit,
+        "pending_deposits": pending_deposits,
         "remaining_balance": remaining_balance,
+        "remaining_after_pending": remaining_after_pending,
         "suggested_deposit_30": suggested_deposit_30,
         "has_deposit": has_deposit,
+        "has_pending_deposit": has_pending_deposit,
         "can_deposit": can_deposit,
         "can_cancel": can_cancel,
         "active_technicians": active_technicians,
@@ -418,6 +435,29 @@ def task_progress_view(request, pk):
 
 
 @login_required
+def task_bulk_complete_view(request):
+    """Hoàn thành nhiều công việc REPAIR đã tích chọn cùng lúc."""
+    from .services import complete_tasks_bulk
+
+    next_url = request.POST.get("next") or reverse("workshop:task_list")
+    if not next_url.startswith("/"):
+        next_url = reverse("workshop:task_list")
+
+    if request.method == "POST":
+        task_ids = request.POST.getlist("task_ids")
+        result = request.POST.get("result", "")
+        try:
+            completed = complete_tasks_bulk(actor=request.user, task_ids=task_ids, result=result)
+            messages.success(
+                request,
+                f"Đã hoàn thành {len(completed)} công việc sửa chữa và lưu vào danh mục Công việc đã thực hiện."
+            )
+        except BusinessError as e:
+            messages.error(request, e.message)
+    return redirect(next_url)
+
+
+@login_required
 def task_complete_view(request, pk):
     """Hoàn thành công việc và chuyển vào danh mục công việc đã thực hiện."""
     from .services import complete_task
@@ -438,22 +478,71 @@ def task_complete_view(request, pk):
 
 
 @login_required
+def inspection_suggest_items_view(request, pk):
+    """API nội bộ (Phương án C): Phân tích chẩn đoán bằng AI Gemini + Fallback Rule-Based."""
+    import json
+    from django.http import JsonResponse
+    from .ai_recommender import suggest_items_from_inspection
+
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "Chỉ hỗ trợ phương thức POST."}, status=405)
+
+    if request.user.role not in ("technician", "manager") and not request.user.is_superuser:
+        return JsonResponse({"ok": False, "error": "Không có quyền sử dụng chức năng này."}, status=403)
+
+    task = get_object_or_404(WorkTask.objects.select_related("order__vehicle"), pk=pk)
+
+    try:
+        if request.content_type and "application/json" in request.content_type:
+            payload = json.loads(request.body.decode("utf-8") or "{}")
+        else:
+            payload = request.POST
+    except json.JSONDecodeError:
+        return JsonResponse({"ok": False, "error": "Dữ liệu JSON không hợp lệ."}, status=400)
+
+    symptoms = (payload.get("symptoms") or "").strip()
+    findings = (payload.get("findings") or "").strip()
+    recommendations = (payload.get("recommendations") or "").strip()
+
+    vehicle = task.order.vehicle
+    vehicle_info = f"{vehicle.brand} {vehicle.model} ({vehicle.manufacture_year}) - {vehicle.plate_normalized}"
+
+    result = suggest_items_from_inspection(
+        symptoms=symptoms,
+        findings=findings,
+        recommendations=recommendations,
+        vehicle_info=vehicle_info,
+        odometer=task.order.received_odometer,
+    )
+    return JsonResponse({"ok": True, **result})
+
+
+@login_required
 def inspection_save_view(request, pk):
-    """US-11: Lưu kết quả kiểm tra xe."""
+    """US-11: Lưu kết quả kiểm tra xe kèm đề xuất dịch vụ & phụ tùng (Bắt buộc / Tự chọn)."""
+    from catalog.models import CatalogItem
     from .forms import InspectionResultForm
     from .services import save_inspection_result
     task = get_object_or_404(WorkTask.objects.select_related("order__appointment"), pk=pk)
 
+    catalog_items = CatalogItem.objects.filter(is_active=True).order_by("kind", "-is_mandatory", "name")
+    catalog_by_id = {item.pk: item for item in catalog_items}
+
     # Lấy thông tin triệu chứng ban đầu từ lịch hẹn hoặc tiếp nhận
     initial_data = {}
+    proposed_dict = {}
     if hasattr(task, "inspection_result") and task.inspection_result:
         initial_data = {
             "symptoms": task.inspection_result.symptoms,
             "findings": task.inspection_result.findings,
             "recommendations": task.inspection_result.recommendations,
         }
+        for p in (task.inspection_result.proposed_items or []):
+            try:
+                proposed_dict[int(p["item_id"])] = p
+            except (KeyError, ValueError, TypeError):
+                pass
     else:
-        # Tự động lấy đúng lời triệu chứng / nhu cầu mà khách đã mô tả khi đặt lịch hoặc quản lý ghi nhận lúc tiếp nhận
         default_symptoms = ""
         if task.order.appointment and task.order.appointment.need:
             default_symptoms = task.order.appointment.need
@@ -463,6 +552,35 @@ def inspection_save_view(request, pk):
 
     form = InspectionResultForm(request.POST or None, initial=initial_data)
     if request.method == "POST" and form.is_valid():
+        # Thu thập danh sách dịch vụ và phụ tùng KTV đề xuất
+        selected_catalog_ids = request.POST.getlist("proposed_catalog_ids")
+        proposed_items = []
+        for cid_str in selected_catalog_ids:
+            if not str(cid_str).isdigit():
+                continue
+            cid = int(cid_str)
+            item = catalog_by_id.get(cid)
+            if not item:
+                continue
+
+            qty_val = request.POST.get(f"quantity_{cid}", 1)
+            qty = int(qty_val) if str(qty_val).isdigit() and int(qty_val) > 0 else 1
+            # Checkbox mandatory: nếu KTV đánh dấu là lỗi bắt buộc sửa/thay
+            is_mandatory = (request.POST.get(f"mandatory_{cid}") == "1")
+            note = request.POST.get(f"note_{cid}", "").strip()
+
+            proposed_items.append({
+                "item_id": cid,
+                "code": item.code,
+                "name": item.name,
+                "kind": item.kind,
+                "unit": item.unit,
+                "reference_price": str(item.reference_price),
+                "quantity": qty,
+                "is_mandatory": is_mandatory,
+                "note": note,
+            })
+
         try:
             save_inspection_result(
                 actor=request.user,
@@ -470,12 +588,58 @@ def inspection_save_view(request, pk):
                 symptoms=form.cleaned_data["symptoms"],
                 findings=form.cleaned_data["findings"],
                 recommendations=form.cleaned_data["recommendations"],
+                proposed_items=proposed_items,
             )
             messages.success(
                 request,
-                "Đã lưu kết quả kiểm tra. Bạn có thể lập báo giá gốc và gửi trực tiếp cho khách hàng ngay bên dưới."
+                "Đã lưu kết quả kiểm tra & danh sách đề xuất. Bạn có thể xem hoặc gửi báo giá trực tiếp cho khách hàng!"
             )
             return redirect("quotations:quotation_create", order_id=task.order_id)
         except BusinessError as e:
             messages.error(request, e.message)
-    return render(request, "workshop/inspection_form.html", {"form": form, "task": task})
+
+    return render(request, "workshop/inspection_form.html", {
+        "form": form,
+        "task": task,
+        "catalog_items": catalog_items,
+        "proposed_dict": proposed_dict,
+    })
+
+
+@login_required
+def order_print_invoice_view(request, pk):
+    """In / Xuất PDF Hóa đơn dịch vụ & Quyết toán phiếu sửa chữa."""
+    from payments.models import Payment
+    from payments.services import _calc_invoice_total, _calc_total_due, _calc_total_paid
+    from quotations.models import Quotation, QuotationLine
+
+    order = get_object_or_404(
+        RepairOrder.objects.select_related("vehicle", "customer"),
+        pk=pk,
+    )
+    if request.user.role == "customer":
+        if not hasattr(request.user, "customer_profile") or order.customer_id != request.user.customer_profile.id:
+            messages.error(request, "Bạn không có quyền truy cập hóa đơn này.")
+            return redirect("core:home")
+
+    accepted_lines = QuotationLine.objects.filter(
+        quotation__order=order,
+        quotation__status=Quotation.STATUS_ACCEPTED,
+        is_accepted=True,
+    ).select_related("quotation")
+
+    confirmed_payments = order.payments.filter(status=Payment.STATUS_CONFIRMED).select_related("received_by", "confirmed_by").order_by("paid_at")
+    total_due = _calc_total_due(order)
+    invoice_total = _calc_invoice_total(order)
+    total_paid = _calc_total_paid(order)
+    remaining_balance = (total_due if total_due > 0 else invoice_total) - total_paid
+
+    return render(request, "workshop/invoice_print.html", {
+        "order": order,
+        "accepted_lines": accepted_lines,
+        "payments": confirmed_payments,
+        "total_due": total_due if total_due > 0 else invoice_total,
+        "total_paid": total_paid,
+        "remaining_balance": remaining_balance,
+    })
+

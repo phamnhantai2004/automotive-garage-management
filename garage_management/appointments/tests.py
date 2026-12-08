@@ -184,3 +184,18 @@ class AppointmentTests(TestCase):
             f"{reverse('appointments:appointment_book')}?vehicle_id={self.vehicle.pk}"
         )
         self.assertRedirects(resp_direct, reverse("appointments:appointment_book"))
+
+    def test_ensure_upcoming_slots_auto_generates_and_is_idempotent(self):
+        from appointments.services import ensure_upcoming_slots
+
+        AppointmentSlot.objects.all().delete()
+        created_first = ensure_upcoming_slots(days=7, default_capacity=3)
+        self.assertGreater(created_first, 0)
+        total_after_first = AppointmentSlot.objects.filter(
+            start_at__gt=timezone.now(), is_open=True
+        ).count()
+        self.assertEqual(total_after_first, created_first)
+
+        # Gọi lần 2 không tạo trùng
+        created_second = ensure_upcoming_slots(days=7, default_capacity=3)
+        self.assertEqual(created_second, 0)

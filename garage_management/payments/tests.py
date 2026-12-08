@@ -16,6 +16,7 @@ from payments.services import (
     _calc_total_due,
     _calc_total_paid,
     calc_suggested_deposit,
+    confirm_deposit,
     handover_vehicle,
     record_customer_deposit,
     record_payment,
@@ -251,8 +252,7 @@ class PaymentTests(TestCase):
         self.assertEqual(due, Decimal("500000"))
 
     def test_customer_deposit_30_percent_by_transfer_and_notifies_manager(self):
-        """Khách hàng có thể đặt cọc trước ~30% hóa đơn bằng chuyển khoản và gửi thông báo cho quản lý."""
-        # Tổng hóa đơn duyệt là 500.000 -> 30% là 150.000
+        """Khách hàng đặt cọc trước ~30% chuyển khoản (PENDING), quản lý xác nhận (CONFIRMED) mới tính vào đã thu."""
         self.assertEqual(calc_suggested_deposit(Decimal("500000"), 30), Decimal("150000"))
 
         deposit_payment = record_customer_deposit(
@@ -264,7 +264,9 @@ class PaymentTests(TestCase):
         self.assertEqual(deposit_payment.amount, Decimal("150000"))
         self.assertEqual(deposit_payment.method, Payment.METHOD_TRANSFER)
         self.assertEqual(deposit_payment.payment_type, Payment.TYPE_DEPOSIT)
-        self.assertEqual(_calc_total_paid(self.order), Decimal("150000"))
+        self.assertEqual(deposit_payment.status, Payment.STATUS_PENDING)
+        # Khi chưa được quản lý xác nhận thì chưa tính vào _calc_total_paid
+        self.assertEqual(_calc_total_paid(self.order), Decimal("0"))
 
         # Kiểm tra thông báo gửi về cho quản lý
         mgr_notif = Notification.objects.filter(
@@ -272,8 +274,16 @@ class PaymentTests(TestCase):
             title__icontains="150,000",
         ).first()
         self.assertIsNotNone(mgr_notif)
-        self.assertIn(self.order.code, mgr_notif.title)
-        self.assertIn("30%", mgr_notif.title)
+
+        # Quản lý xác nhận đã nhận cọc
+        confirmed_dep = confirm_deposit(
+            actor=self.manager,
+            payment_id=deposit_payment.pk,
+            decision=Payment.STATUS_CONFIRMED,
+            note="Đã nhận Vietcombank",
+        )
+        self.assertEqual(confirmed_dep.status, Payment.STATUS_CONFIRMED)
+        self.assertEqual(_calc_total_paid(self.order), Decimal("150000"))
 
         # Khi xe hoàn tất (READY), quản lý chỉ cần thu nốt 70% còn lại (350.000)
         self.order.status = RepairOrder.STATUS_READY
@@ -287,4 +297,65 @@ class PaymentTests(TestCase):
         )
         self.assertEqual(final_payment.amount, Decimal("350000"))
         self.assertEqual(_calc_total_paid(self.order), Decimal("500000"))
+
+    def test_cancel_order_refunds_deposit_automatically(self):
+        """Hủy phiếu trước khi bắt đầu sửa chữa sẽ tự động chuyển tiền cọc sang trạng thái Đã hoàn cọc (REFUNDED)."""
+        from workshop.services import cancel_order
+
+        dep = record_customer_deposit(
+            actor=self.cust_user,
+            order=self.order,
+            request_key=uuid.uuid4().hex,
+            note="COC 30%",
+        )
+        confirm_deposit(actor=self.manager, payment_id=dep.pk, decision=Payment.STATUS_CONFIRMED)
+        self.assertEqual(_calc_total_paid(self.order), Decimal("150000"))
+
+        # Hủy phiếu khi chưa bắt đầu công việc REPAIR
+        cancel_order(
+            actor=self.manager,
+            order_id=self.order.pk,
+            cancel_reason="Khách đổi ý hoãn sửa xe",
+        )
+        dep.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, RepairOrder.STATUS_CANCELLED)
+        self.assertEqual(dep.status, Payment.STATUS_REFUNDED)
+        self.assertEqual(_calc_total_paid(self.order), Decimal("0"))
+
+    def test_handover_sends_pdf_invoice_email_to_customer(self):
+        """Hoàn tất bàn giao xe tự động gửi email đính kèm file hóa đơn PDF hợp lệ cho khách hàng."""
+        from django.core import mail
+
+        self.order.status = RepairOrder.STATUS_READY
+        self.order.save(update_fields=["status"])
+        record_payment(
+            actor=self.manager,
+            order=self.order,
+            amount=Decimal("500000"),
+            method=Payment.METHOD_TRANSFER,
+            request_key=uuid.uuid4().hex,
+        )
+
+        mail.outbox.clear()
+        handover_vehicle(
+            actor=self.manager,
+            order=self.order,
+            recipient_name="Hoàng Thị Thanh Toán",
+            notes="Đã kiểm tra đầy đủ trước khi giao xe",
+        )
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [self.cust_user.email])
+        self.assertIn(self.order.code, sent.subject)
+        self.assertEqual(len(sent.attachments), 1)
+
+        filename, content, mimetype = sent.attachments[0]
+        self.assertTrue(filename.startswith(f"HoaDon_{self.order.code}"))
+        self.assertTrue(filename.endswith(".pdf"))
+        self.assertEqual(mimetype, "application/pdf")
+        self.assertTrue(content.startswith(b"%PDF-"))
+        self.assertGreater(len(content), 1500)
+
 

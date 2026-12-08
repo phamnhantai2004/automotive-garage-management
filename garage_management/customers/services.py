@@ -120,3 +120,50 @@ def update_customer_profile(*, actor, customer_id, full_name, phone, address="",
         user.save(update_fields=["full_name", "phone", "is_active"])
 
     return profile
+
+
+def send_maintenance_reminder(*, actor, vehicle_id):
+    """
+    Gửi thông báo nhắc bảo dưỡng định kỳ (Chuông thông báo + Email) cho chủ xe.
+    """
+    from django.urls import reverse
+    from core.services import notify_user, send_system_email
+
+    if actor.role != "manager" and not getattr(actor, "is_superuser", False):
+        raise BusinessError("Chỉ quản lý mới có quyền gửi nhắc bảo dưỡng.", code="FORBIDDEN", status=403)
+
+    try:
+        vehicle = Vehicle.objects.select_related("customer__user").get(pk=vehicle_id)
+    except Vehicle.DoesNotExist:
+        raise BusinessError("Không tìm thấy xe.", code="NOT_FOUND", status=404)
+
+    next_odo_str = f"{vehicle.next_service_odometer:,} km".replace(",", ".") if vehicle.next_service_odometer else "mốc định kỳ (+5.000 km)"
+    next_date_str = vehicle.next_service_date.strftime("%d/%m/%Y") if vehicle.next_service_date else "định kỳ 6 tháng"
+
+    title = f"Nhắc lịch bảo dưỡng định kỳ xe {vehicle.plate_normalized}"
+    msg = (
+        f"Kính chào {vehicle.customer.full_name}, xe {vehicle.plate_normalized} ({vehicle.brand} {vehicle.model}) "
+        f"có lịch bảo dưỡng định kỳ tiếp theo tại mốc {next_odo_str} hoặc ngày {next_date_str}. "
+        f"Quý khách vui lòng đặt lịch hẹn để xe luôn vận hành an toàn và bền bỉ!"
+    )
+
+    if vehicle.customer and vehicle.customer.user:
+        notify_user(
+            recipient=vehicle.customer.user,
+            title=title,
+            message=msg,
+            link=f"{reverse('appointments:appointment_book')}?vehicle_id={vehicle.pk}",
+            icon="bi-calendar2-heart-fill",
+            color="warning",
+            send_email=True,
+        )
+    elif vehicle.customer and getattr(vehicle.customer, "user", None) is None:
+        # Khách vãng lai chưa có tài khoản: vẫn ghi nhận gửi thông báo
+        send_system_email(
+            recipient_email=f"customer-{vehicle.customer.phone}@garamanager.vn",
+            subject=title,
+            message=msg,
+        )
+
+    return vehicle
+

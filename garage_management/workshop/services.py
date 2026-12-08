@@ -202,9 +202,10 @@ def assign_task(*, actor, task_id, technician_id, due_at=None, reason=""):
 
 
 @transaction.atomic
-def save_inspection_result(*, actor, task_id, symptoms, findings, recommendations):
+def save_inspection_result(*, actor, task_id, symptoms, findings, recommendations, proposed_items=None):
     """
     US-11: Kỹ thuật viên ghi kết quả kiểm tra và hoàn tất.
+    proposed_items: Danh sách dịch vụ và phụ tùng đề xuất (kèm trạng thái bắt buộc / tự chọn).
     """
     try:
         task = WorkTask.objects.select_related("order").select_for_update().get(
@@ -225,16 +226,20 @@ def save_inspection_result(*, actor, task_id, symptoms, findings, recommendation
 
     now = timezone.now()
 
+    defaults = {
+        "symptoms": symptoms,
+        "findings": findings,
+        "recommendations": recommendations,
+        "inspected_by": actor,
+        "completed_at": now,
+    }
+    if proposed_items is not None:
+        defaults["proposed_items"] = proposed_items
+
     # Cập nhật hoặc tạo kết quả kiểm tra
     InspectionResult.objects.update_or_create(
         task=task,
-        defaults={
-            "symptoms": symptoms,
-            "findings": findings,
-            "recommendations": recommendations,
-            "inspected_by": actor,
-            "completed_at": now,
-        },
+        defaults=defaults,
     )
 
     # Chuyển task sang DONE
@@ -356,6 +361,11 @@ def complete_task(*, actor, task_id, result=""):
         details={"task_id": task.pk, "description": task.description},
     )
 
+    # Tự động xuất kho phụ tùng nếu công việc gắn với dòng báo giá phụ tùng (PART)
+    if task.kind == WorkTask.KIND_REPAIR and task.quote_line_id:
+        from catalog.services import deduct_stock_for_task
+        deduct_stock_for_task(actor=actor, task=task)
+
     # Kiểm tra xem toàn bộ các task REPAIR của order đã xong chưa
     order = task.order
     repair_tasks = order.tasks.filter(kind=WorkTask.KIND_REPAIR)
@@ -379,16 +389,62 @@ def complete_task(*, actor, task_id, result=""):
 
 
 @transaction.atomic
+def complete_tasks_bulk(*, actor, task_ids, result=""):
+    """Hoàn thành hàng loạt nhiều công việc REPAIR mà KTV (hoặc Quản lý) đã tích chọn."""
+    clean_ids = []
+    for raw_id in task_ids or []:
+        try:
+            tid = int(raw_id)
+            if tid not in clean_ids:
+                clean_ids.append(tid)
+        except (TypeError, ValueError):
+            continue
+
+    if not clean_ids:
+        raise BusinessError("Vui lòng tích chọn ít nhất một công việc sửa chữa để hoàn thành.", code="EMPTY_SELECTION")
+
+    tasks_map = {
+        t.pk: t
+        for t in WorkTask.objects.select_related("order").filter(pk__in=clean_ids)
+    }
+
+    completed = []
+    for tid in clean_ids:
+        task = tasks_map.get(tid)
+        if not task:
+            raise BusinessError(f"Không tìm thấy công việc #{tid}.", code="NOT_FOUND", status=404)
+        if task.kind != WorkTask.KIND_REPAIR:
+            raise BusinessError(
+                f"Công việc #{tid} ({task.description}) là việc Kiểm tra, vui lòng dùng chức năng Ghi kết quả kiểm tra.",
+                code="INVALID_KIND",
+            )
+        if task.status in (WorkTask.STATUS_DONE, WorkTask.STATUS_CANCELLED):
+            continue
+        completed.append(complete_task(actor=actor, task_id=tid, result=result))
+
+    if not completed:
+        raise BusinessError("Các công việc đã chọn đều đã hoàn thành hoặc đã hủy.", code="NOTHING_TO_COMPLETE")
+
+    return completed
+
+
+@transaction.atomic
 def cancel_order(*, actor, order_id, cancel_reason):
     """
-    US-23: Hủy phiếu trước sửa chữa.
-    - Quản lý có thể hủy khi chưa bắt đầu REPAIR và chưa có Payment.
+    US-23: Hủy phiếu trước sửa chữa (hỗ trợ xử lý hoàn cọc tự động nếu khách đã đặt cọc).
+    - Quản lý có thể hủy khi chưa bắt đầu REPAIR và chưa có khoản thu quyết toán (SETTLEMENT).
+    - Nếu phiếu có khoản đặt cọc (DEPOSIT), tự động chuyển sang trạng thái REFUNDED (Đã hoàn cọc).
     - cancel_reason bắt buộc.
     - Đóng các task đang mở (status=CANCELLED).
     - Hủy các báo giá DRAFT/PENDING (chuyển sang SUPERSEDED).
     - Chuyển RepairOrder.status sang CANCELLED.
-    - Ghi AuditEvent.
+    - Ghi AuditEvent và gửi thông báo/Email cho khách.
     """
+    from django.urls import reverse
+    from core.services import notify_user
+    from payments.models import Payment
+    from payments.services import refund_order_deposits
+
     if actor.role != "manager":
         raise BusinessError("Chỉ quản lý mới có thể hủy phiếu.", code="FORBIDDEN", status=403)
 
@@ -396,7 +452,7 @@ def cancel_order(*, actor, order_id, cancel_reason):
         raise BusinessError("Lý do hủy là bắt buộc.", code="REASON_REQUIRED")
 
     try:
-        order = RepairOrder.objects.select_for_update().get(pk=order_id)
+        order = RepairOrder.objects.select_for_update().select_related("customer__user", "vehicle").get(pk=order_id)
     except RepairOrder.DoesNotExist:
         raise BusinessError("Không tìm thấy phiếu sửa chữa.", code="NOT_FOUND", status=404)
 
@@ -404,23 +460,34 @@ def cancel_order(*, actor, order_id, cancel_reason):
     if order.status in (RepairOrder.STATUS_DELIVERED, RepairOrder.STATUS_CANCELLED):
         raise BusinessError(f"Không thể hủy phiếu ở trạng thái {order.get_status_display()}.", code="INVALID_STATUS")
 
-    # Kiểm tra chưa có thanh toán
-    if order.payments.exists():
-        raise BusinessError("Phiếu đã phát sinh khoản thu, không thể hủy tự động.", code="HAS_PAYMENTS", status=409)
-
     # Kiểm tra chưa có công việc REPAIR nào bắt đầu
     started_repairs = order.tasks.filter(
         kind=WorkTask.KIND_REPAIR,
         status__in=[WorkTask.STATUS_IN_PROGRESS, WorkTask.STATUS_DONE],
     ).exists()
-    if started_repairs or order.status in (RepairOrder.STATUS_REPAIRING, RepairOrder.STATUS_AWAITING_CHECK, RepairOrder.STATUS_READY):
+    if started_repairs or order.status in (RepairOrder.STATUS_AWAITING_CHECK, RepairOrder.STATUS_READY):
         raise BusinessError("Công việc sửa chữa đã bắt đầu, không thể hủy tự động.", code="REPAIR_STARTED", status=409)
+
+    # Chỉ chặn nếu đã phát sinh khoản thu quyết toán (SETTLEMENT)
+    has_settlement = order.payments.filter(
+        payment_type=Payment.TYPE_SETTLEMENT,
+        status=Payment.STATUS_CONFIRMED,
+    ).exists()
+    if has_settlement:
+        raise BusinessError("Phiếu đã phát sinh khoản thu quyết toán, không thể hủy tự động.", code="HAS_PAYMENTS", status=409)
+
+    # Xử lý hoàn cọc (nếu khách đã đặt cọc trước)
+    refunded_amount = refund_order_deposits(
+        actor=actor,
+        order=order,
+        reason=cancel_reason.strip(),
+    )
 
     # Đóng các task đang mở
     order.tasks.exclude(status=WorkTask.STATUS_DONE).update(status=WorkTask.STATUS_CANCELLED)
 
-    # Hủy các báo giá chưa quyết định
-    order.quotations.filter(status__in=["DRAFT", "PENDING"]).update(status="SUPERSEDED")
+    # Hủy các báo giá chưa quyết định hoặc đã duyệt nhưng chưa sửa
+    order.quotations.filter(status__in=["DRAFT", "PENDING", "ACCEPTED"]).update(status="SUPERSEDED")
 
     before_state = order.status
     order.status = RepairOrder.STATUS_CANCELLED
@@ -433,8 +500,29 @@ def cancel_order(*, actor, order_id, cancel_reason):
         order=order,
         before_state=before_state,
         after_state=RepairOrder.STATUS_CANCELLED,
-        details={"reason": cancel_reason.strip()},
+        details={
+            "reason": cancel_reason.strip(),
+            "refunded_deposit": str(refunded_amount),
+        },
     )
+
+    if order.customer and order.customer.user:
+        refund_msg = (
+            f" Khoản tiền đặt cọc {refunded_amount:,.0f} ₫ của bạn đã được xử lý hoàn cọc."
+            if refunded_amount > 0 else ""
+        )
+        notify_user(
+            recipient=order.customer.user,
+            title=f"Phiếu sửa chữa {order.code} đã hủy" + (" & Hoàn cọc" if refunded_amount > 0 else ""),
+            message=(
+                f"Phiếu sửa chữa {order.code} (xe {order.vehicle.plate_normalized}) đã được hủy. "
+                f"Lý do: {cancel_reason.strip()}.{refund_msg}"
+            ),
+            link=reverse("workshop:order_detail", args=[order.pk]),
+            icon="bi-arrow-counterclockwise" if refunded_amount > 0 else "bi-x-circle-fill",
+            color="warning",
+            send_email=True,
+        )
 
     return order
 

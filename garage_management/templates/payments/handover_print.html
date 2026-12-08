@@ -1,0 +1,130 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Biên bản bàn giao xe – Phiếu {{ order.code }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        body { background: #f1f5f9; font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a; }
+        .print-sheet {
+            max-width: 210mm;
+            margin: 24px auto;
+            background: #ffffff;
+            padding: 32px 36px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+        }
+        .doc-header { border-bottom: 3px solid #10b981; padding-bottom: 16px; margin-bottom: 20px; }
+        @media print {
+            body { background: #ffffff; }
+            .no-print { display: none !important; }
+            .print-sheet { margin: 0; padding: 10mm; box-shadow: none; border-radius: 0; max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container no-print mt-3 text-center">
+        <a href="{% url 'workshop:order_detail' order.pk %}" class="btn btn-outline-secondary me-2">
+            <i class="bi bi-arrow-left me-1"></i>Quay lại phiếu sửa chữa
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-success fw-bold px-4">
+            <i class="bi bi-printer-fill me-2"></i>In Biên bản bàn giao / Lưu PDF
+        </button>
+    </div>
+
+    <div class="print-sheet">
+        <div class="doc-header d-flex justify-content-between align-items-start">
+            <div>
+                <h4 class="fw-bold text-success mb-1">TRUNG TÂM DỊCH VỤ Ô TÔ GARAMANAGER</h4>
+                <div class="small text-muted">Địa chỉ: Khu Công Nghệ Cao, TP. Hồ Chí Minh • Hotline: 1900 6868</div>
+            </div>
+            <div class="text-end">
+                <h5 class="fw-bold mb-1 text-uppercase">BIÊN BẢN BÀN GIAO XE & BẢO HÀNH</h5>
+                <div class="small">Mã phiếu SC: <strong>{{ order.code }}</strong></div>
+                <div class="small text-muted">
+                    Thời điểm bàn giao: {% if handover %}{{ handover.delivered_at|date:"d/m/Y H:i" }}{% else %}Dự kiến bàn giao{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4 small">
+            <div class="col-6">
+                <div class="p-3 bg-light rounded border h-100">
+                    <div class="fw-bold text-uppercase text-success mb-2">Thông tin Khách hàng & Người nhận</div>
+                    <div>Chủ xe: <strong>{{ order.customer.full_name }} ({{ order.customer.phone }})</strong></div>
+                    <div>Người trực tiếp nhận xe: <strong>{{ handover.recipient_name|default:order.customer.full_name }}</strong></div>
+                    <div>Tình trạng thanh toán: <strong class="text-success">Đã thanh toán ({{ total_paid|vnd }} / {{ total_due|vnd }} ₫)</strong></div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="p-3 bg-light rounded border h-100">
+                    <div class="fw-bold text-uppercase text-success mb-2">Thông tin Xe & Lịch bảo dưỡng kế tiếp</div>
+                    <div>Biển số xe: <strong>{{ order.vehicle.plate_normalized }}</strong> ({{ order.vehicle.brand }} {{ order.vehicle.model }})</div>
+                    <div>Số ODO lúc nhận: <strong>{{ order.received_odometer|vnd }} km</strong></div>
+                    <div>Mốc bảo dưỡng định kỳ tiếp theo:
+                        <strong class="text-primary">
+                            {% if order.vehicle.next_service_odometer %}{{ order.vehicle.next_service_odometer|vnd }} km{% else %}+5.000 km{% endif %}
+                            {% if order.vehicle.next_service_date %} ({{ order.vehicle.next_service_date|date:"d/m/Y" }}){% endif %}
+                        </strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h6 class="fw-bold text-uppercase small text-secondary mb-2">I. Các hạng mục công việc đã hoàn thành</h6>
+        <table class="table table-bordered align-middle small mb-4">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 45px;" class="text-center">#</th>
+                    <th style="width: 110px;">Loại</th>
+                    <th>Nội dung công việc</th>
+                    <th>Kết quả nghiệm thu kỹ thuật</th>
+                    <th style="width: 130px;">Hoàn tất lúc</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in tasks %}
+                <tr>
+                    <td class="text-center">{{ forloop.counter }}</td>
+                    <td>{{ t.get_kind_display }}</td>
+                    <td><strong>{{ t.description }}</strong></td>
+                    <td>{{ t.result|default:"Đạt yêu cầu kỹ thuật" }}</td>
+                    <td>{{ t.completed_at|date:"d/m/Y H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-3">Chưa có hạng mục hoàn thành.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div class="p-3 rounded border mb-4 small bg-light">
+            <div class="fw-bold mb-1">II. Kết luận kiểm tra cuối & Ghi chú bàn giao:</div>
+            <div>- Kết quả kiểm tra chất lượng trước xuất xưởng:
+                <strong class="text-success">{% if completion_check %}ĐẠT (PASS) – {{ completion_check.notes }}{% else %}Đảm bảo tiêu chuẩn kỹ thuật{% endif %}</strong>
+            </div>
+            <div>- Ghi chú bàn giao: {{ handover.notes|default:"Xe hoạt động tốt, đầy đủ tư trang và phụ kiện kèm theo." }}</div>
+            <div class="mt-2 text-muted">
+                * <strong>Cam kết bảo hành:</strong> GaraManager bảo hành kỹ thuật cho các hạng mục sửa chữa và phụ tùng thay thế chính hãng theo tiêu chuẩn của xưởng. Quý khách vui lòng mang xe bảo dưỡng định kỳ đúng mốc khuyến nghị.
+            </div>
+        </div>
+
+        <div class="row mt-5 pt-2 text-center small">
+            <div class="col-6">
+                <div class="fw-bold text-uppercase">Đại diện Gara bàn giao</div>
+                <div class="text-muted fst-italic mb-5">(Ký và ghi rõ họ tên)</div>
+                <div class="fw-bold mt-4">{{ handover.delivered_by.full_name|default:"" }}</div>
+            </div>
+            <div class="col-6">
+                <div class="fw-bold text-uppercase">Người nhận bàn giao xe</div>
+                <div class="text-muted fst-italic mb-5">(Ký và ghi rõ họ tên)</div>
+                <div class="fw-bold mt-4">{{ handover.recipient_name|default:order.customer.full_name }}</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+

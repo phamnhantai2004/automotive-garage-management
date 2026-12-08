@@ -18,5 +18,6 @@ urlpatterns = [
     path("<int:pk>/remove-line/<int:line_id>/", views.quotation_remove_line_view, name="quotation_remove_line"),
     path("<int:pk>/send/", views.quotation_send_view, name="quotation_send"),
     path("<int:pk>/decide/", views.quotation_decide_view, name="quotation_decide"),
+    path("<int:pk>/print/", views.quotation_print_view, name="quotation_print"),
 ]
 

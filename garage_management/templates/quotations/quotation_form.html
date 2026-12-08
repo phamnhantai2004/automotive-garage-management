@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Lập & Gửi Báo Giá – Phiếu {{ order.code }}{% endblock %}
+{% load currency_tags %}
+{% block title %}Lập &amp; Gửi Báo Giá – Phiếu {{ order.code }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
@@ -9,7 +10,7 @@
         </a>
         <div>
             <h1 class="h4 fw-bold mb-0">
-                <i class="bi bi-receipt-cutoff text-primary me-2"></i>Lập Báo Giá Gốc & Gửi Cho Khách Hàng
+                <i class="bi bi-receipt-cutoff text-primary me-2"></i>Lập Báo Giá Gốc &amp; Gửi Cho Khách Hàng
             </h1>
             <small class="text-muted">
                 Xe: <strong>{{ order.vehicle.plate_normalized }}</strong> ({{ order.vehicle.brand }} {{ order.vehicle.model }}) •
@@ -19,6 +20,17 @@
     </div>
 </div>
 
+{% if proposed_dict %}
+<div class="alert alert-primary bg-primary-subtle border-primary-subtle border py-2 small mb-4 d-flex align-items-center gap-2">
+    <i class="bi bi-clipboard2-check-fill text-primary fs-5 flex-shrink-0"></i>
+    <div>
+        <strong>Có {{ proposed_dict|length }} hạng mục KTV đề xuất từ kiểm tra kỹ thuật.</strong>
+        Các mục <span class="badge bg-danger">Bắt buộc</span> đã được tích chọn tự động.
+        Bạn có thể điều chỉnh thêm/bớt hoặc thay đổi quy cách trước khi gửi.
+    </div>
+</div>
+{% endif %}
+
 <form method="post" novalidate id="directQuoteForm">
     {% csrf_token %}
 
@@ -27,7 +39,7 @@
         <div class="col-lg-4">
             <div class="card shadow-sm border-0 mb-3 sticky-top" style="top: 80px; z-index: 10;">
                 <div class="card-header bg-primary text-white fw-bold">
-                    <i class="bi bi-send-check-fill me-2"></i>Tóm tắt & Gửi báo giá
+                    <i class="bi bi-send-check-fill me-2"></i>Tóm tắt &amp; Gửi báo giá
                 </div>
                 <div class="card-body">
                     {% for field in form %}
@@ -42,8 +54,16 @@
 
                     <div class="p-3 bg-light rounded border mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="small text-muted">Số hạng mục đã chọn:</span>
+                            <span class="small text-muted">Hạng mục đã chọn:</span>
                             <span class="badge bg-primary fs-6" id="selectedItemCount">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small text-danger"><i class="bi bi-exclamation-octagon-fill me-1"></i>Bắt buộc:</span>
+                            <span class="badge bg-danger" id="mandatoryItemCount">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small text-secondary"><i class="bi bi-check-circle me-1"></i>Tự chọn:</span>
+                            <span class="badge bg-secondary" id="optionalItemCount">0</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
                             <span class="fw-bold">Tổng tiền báo giá:</span>
@@ -54,8 +74,8 @@
                     <div class="d-grid gap-2">
                         <button type="submit" name="submit_mode" value="send_now" class="btn btn-success btn-lg fw-bold py-2 shadow-sm" id="btnSendDirect"
                                 data-confirm="Xác nhận lập báo giá chính thức và gửi thông báo ngay cho khách hàng?"
-                                data-confirm-title="Xác nhận lập & gửi báo giá">
-                            <i class="bi bi-send-fill me-2"></i>Lập Báo Giá & Gửi Cho Khách
+                                data-confirm-title="Xác nhận lập &amp; gửi báo giá">
+                            <i class="bi bi-send-fill me-2"></i>Lập Báo Giá &amp; Gửi Cho Khách
                         </button>
                     </div>
                     <div class="form-text small text-muted text-center mt-2">
@@ -91,7 +111,7 @@
         <div class="col-lg-8">
             <div class="card shadow-sm border-0">
                 <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <span class="fw-bold"><i class="bi bi-tools me-2"></i>Chọn Dịch vụ & Phụ tùng đưa vào Báo giá</span>
+                    <span class="fw-bold"><i class="bi bi-tools me-2"></i>Chọn Dịch vụ &amp; Phụ tùng đưa vào Báo giá</span>
                     <span class="badge bg-light text-dark">{{ catalog_items.count }} hạng mục</span>
                 </div>
                 <div class="card-body">
@@ -108,7 +128,7 @@
                             <button type="button" class="btn btn-sm btn-outline-primary filter-kind-btn" data-filter="SERVICE">Dịch vụ</button>
                             <button type="button" class="btn btn-sm btn-outline-primary filter-kind-btn" data-filter="PART">Phụ tùng</button>
                             <button type="button" class="btn btn-sm btn-outline-danger filter-kind-btn" data-filter="MANDATORY">Bắt buộc</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary filter-kind-btn" data-filter="OPTIONAL">Tùy chọn</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary filter-kind-btn" data-filter="OPTIONAL">Tự chọn</button>
                         </div>
                     </div>
 
@@ -117,19 +137,21 @@
                             <thead class="table-light sticky-top">
                                 <tr>
                                     <th class="text-center" style="width: 50px;">Chọn</th>
-                                    <th style="width: 110px;">Loại</th>
-                                    <th>Mã & Tên Dịch vụ / Phụ tùng</th>
+                                    <th style="width: 95px;">Loại</th>
+                                    <th>Mã &amp; Tên Dịch vụ / Phụ tùng</th>
                                     <th class="text-center" style="width: 75px;">ĐVT</th>
-                                    <th class="text-end" style="width: 130px;">Đơn giá</th>
-                                    <th class="text-center" style="width: 110px;">Số lượng</th>
+                                    <th class="text-end" style="width: 125px;">Đơn giá</th>
+                                    <th class="text-center" style="width: 90px;">SL</th>
+                                    <th class="text-center" style="width: 130px;">Quy cách</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for item in catalog_items %}
                                 <tr class="quote-catalog-row"
                                     data-kind="{{ item.kind }}"
-                                    data-mandatory="{% if item.is_mandatory %}1{% else %}0{% endif %}"
-                                    data-search="{{ item.code|lower }} {{ item.name|lower }}">
+                                    data-search="{{ item.code|lower }} {{ item.name|lower }}"
+                                    data-item-id="{{ item.pk }}">
+                                    <!-- Chọn -->
                                     <td class="text-center">
                                         <input type="checkbox"
                                                name="selected_catalog_ids"
@@ -139,28 +161,28 @@
                                                id="qcb_{{ item.pk }}"
                                                style="width: 1.25rem; height: 1.25rem; cursor: pointer;">
                                     </td>
+                                    <!-- Loại -->
                                     <td>
                                         <span class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-primary{% endif %}">
                                             {{ item.get_kind_display }}
                                         </span>
                                     </td>
+                                    <!-- Tên & Mã -->
                                     <td>
                                         <label for="qcb_{{ item.pk }}" class="fw-semibold d-block mb-0" style="cursor: pointer;">
                                             {{ item.name }}
-                                            {% if item.is_mandatory %}
-                                            <span class="badge bg-danger ms-1" style="font-size: 0.68rem;">Bắt buộc</span>
-                                            {% else %}
-                                            <span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size: 0.68rem;">Tùy chọn</span>
-                                            {% endif %}
                                         </label>
                                         <small class="text-muted"><code>{{ item.code }}</code></small>
                                     </td>
+                                    <!-- ĐVT -->
                                     <td class="text-center">
                                         <span class="badge bg-light text-dark border">{{ item.unit }}</span>
                                     </td>
+                                    <!-- Đơn giá -->
                                     <td class="text-end text-nowrap">
                                         <span class="price-badge">{{ item.reference_price|vnd }} ₫</span>
                                     </td>
+                                    <!-- Số lượng -->
                                     <td class="text-center">
                                         <input type="number"
                                                name="quantity_{{ item.pk }}"
@@ -168,7 +190,22 @@
                                                min="1"
                                                class="form-control form-control-sm text-center fw-bold quote-item-qty"
                                                data-id="{{ item.pk }}"
-                                               style="width: 75px; margin: 0 auto;">
+                                               style="width: 68px; margin: 0 auto;">
+                                    </td>
+                                    <!-- Quy cách: Bắt buộc / Tự chọn -->
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-inline-block mb-0">
+                                            <input class="form-check-input quote-mandatory-switch"
+                                                   type="checkbox"
+                                                   role="switch"
+                                                   name="mandatory_{{ item.pk }}"
+                                                   value="1"
+                                                   id="qmand_{{ item.pk }}"
+                                                   style="cursor: pointer;">
+                                            <label class="form-check-label small fw-bold d-block quote-mandatory-label" for="qmand_{{ item.pk }}">
+                                                <span class="badge bg-secondary-subtle text-secondary">Tự chọn</span>
+                                            </label>
+                                        </div>
                                     </td>
                                 </tr>
                                 {% endfor %}
@@ -181,68 +218,151 @@
     </div>
 </form>
 
+{{ proposed_dict|json_script:"proposedDataJson" }}
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const checkboxes = document.querySelectorAll('.quote-item-cb');
-    const qtyInputs = document.querySelectorAll('.quote-item-qty');
-    const countEl = document.getElementById('selectedItemCount');
-    const totalEl = document.getElementById('liveQuoteTotal');
-    const searchInput = document.getElementById('quoteSearchInput');
-    const filterBtns = document.querySelectorAll('.filter-kind-btn');
-    const rows = document.querySelectorAll('.quote-catalog-row');
-    let currentFilter = 'ALL';
+    // ── Parse dữ liệu đề xuất từ KTV ──────────────────────────────────────
+    var rawProposed = {};
+    try {
+        rawProposed = JSON.parse(document.getElementById('proposedDataJson').textContent || '{}');
+    } catch(e) {}
+    // Key trong proposed_dict là integer (Python) nhưng JSON stringify thành string
+    var proposedData = {};
+    Object.keys(rawProposed).forEach(function(k) { proposedData[String(k)] = rawProposed[k]; });
 
+    var checkboxes   = document.querySelectorAll('.quote-item-cb');
+    var qtyInputs    = document.querySelectorAll('.quote-item-qty');
+    var mandSwitches = document.querySelectorAll('.quote-mandatory-switch');
+    var countEl      = document.getElementById('selectedItemCount');
+    var mandCountEl  = document.getElementById('mandatoryItemCount');
+    var optCountEl   = document.getElementById('optionalItemCount');
+    var totalEl      = document.getElementById('liveQuoteTotal');
+    var searchInput  = document.getElementById('quoteSearchInput');
+    var filterBtns   = document.querySelectorAll('.filter-kind-btn');
+    var rows         = document.querySelectorAll('.quote-catalog-row');
+    var currentFilter = 'ALL';
+
+    // ── Hàm cập nhật label badge Bắt buộc / Tự chọn ─────────────────────
+    function updateMandLabel(sw) {
+        var label = sw.closest('td').querySelector('.quote-mandatory-label');
+        if (!label) return;
+        if (sw.checked) {
+            label.innerHTML = '<span class="badge bg-danger"><i class="bi bi-exclamation-circle me-1"></i>Bắt buộc</span>';
+        } else {
+            label.innerHTML = '<span class="badge bg-secondary-subtle text-secondary">Tự chọn</span>';
+        }
+    }
+
+    // ── Hàm tính toán & cập nhật tổng ────────────────────────────────────
     function updateTotals() {
-        let count = 0;
-        let total = 0;
+        var count = 0, mandatory = 0, optional = 0, total = 0;
         checkboxes.forEach(function(cb) {
-            const row = cb.closest('tr');
-            const qtyInput = row.querySelector('.quote-item-qty');
-            const qty = Math.max(1, parseInt(qtyInput.value || 1));
-            const price = parseFloat(cb.dataset.price || 0);
+            var row      = cb.closest('tr');
+            var qtyInput = row.querySelector('.quote-item-qty');
+            var sw       = row.querySelector('.quote-mandatory-switch');
+            var qty      = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1) || 1);
+            var price    = parseFloat(cb.dataset.price || 0);
             if (cb.checked) {
                 count++;
                 total += price * qty;
                 row.classList.add('table-primary');
+                if (sw && sw.checked) { mandatory++; } else { optional++; }
             } else {
                 row.classList.remove('table-primary');
             }
         });
-        if (countEl) countEl.textContent = count;
-        const formattedTotal = new Intl.NumberFormat('vi-VN').format(total) + ' ₫';
+        if (countEl)    countEl.textContent   = count;
+        if (mandCountEl) mandCountEl.textContent = mandatory;
+        if (optCountEl)  optCountEl.textContent  = optional;
+        var formattedTotal = new Intl.NumberFormat('vi-VN').format(total) + ' ₫';
         if (totalEl) totalEl.textContent = formattedTotal;
-        const btnSend = document.getElementById('btnSendDirect');
+        var btnSend = document.getElementById('btnSendDirect');
         if (btnSend) {
-            btnSend.dataset.confirmDetail = `
-                <div class="d-flex justify-content-between mb-1">
-                    <span>Số hạng mục đã chọn:</span>
-                    <strong class="text-dark">${count} mục</strong>
-                </div>
-                <div class="d-flex justify-content-between pt-1 border-top">
-                    <span>Tổng chi phí báo giá:</span>
-                    <strong class="text-success fs-6">${formattedTotal}</strong>
-                </div>
-            `;
+            btnSend.dataset.confirmDetail =
+                '<div class="d-flex justify-content-between mb-1">' +
+                    '<span>Số hạng mục đã chọn:</span>' +
+                    '<strong class="text-dark">' + count + ' mục</strong>' +
+                '</div>' +
+                '<div class="d-flex justify-content-between mb-1">' +
+                    '<span class="text-danger">Trong đó bắt buộc:</span>' +
+                    '<strong class="text-danger">' + mandatory + ' mục</strong>' +
+                '</div>' +
+                '<div class="d-flex justify-content-between pt-1 border-top">' +
+                    '<span>Tổng chi phí báo giá:</span>' +
+                    '<strong class="text-success fs-6">' + formattedTotal + '</strong>' +
+                '</div>';
         }
+        // Cập nhật data-mandatory trên row để filter hoạt động đúng
+        checkboxes.forEach(function(cb) {
+            var row = cb.closest('tr');
+            var sw  = row.querySelector('.quote-mandatory-switch');
+            if (sw) row.dataset.mandatory = sw.checked ? '1' : '0';
+        });
     }
 
-    checkboxes.forEach(cb => cb.addEventListener('change', updateTotals));
-    qtyInputs.forEach(inp => inp.addEventListener('input', function() {
-        const row = inp.closest('tr');
-        const cb = row.querySelector('.quote-item-cb');
-        if (cb && !cb.checked && parseInt(inp.value) > 1) {
-            cb.checked = true;
-        }
-        updateTotals();
-    }));
+    // ── Nạp dữ liệu đề xuất từ KTV ───────────────────────────────────────
+    checkboxes.forEach(function(cb) {
+        var itemId  = String(cb.value);
+        var proposed = proposedData[itemId];
+        var row     = cb.closest('tr');
+        var sw      = row.querySelector('.quote-mandatory-switch');
+        var qtyInp  = row.querySelector('.quote-item-qty');
 
+        if (proposed) {
+            // Item có trong đề xuất → pre-check
+            cb.checked = true;
+            if (qtyInp && proposed.quantity) qtyInp.value = proposed.quantity;
+            if (sw && proposed.is_mandatory) {
+                sw.checked = true;
+            } else if (sw) {
+                sw.checked = false;
+            }
+        }
+        // Khởi tạo label badge
+        if (sw) updateMandLabel(sw);
+    });
+
+    // ── Event listeners ───────────────────────────────────────────────────
+    checkboxes.forEach(function(cb) {
+        cb.addEventListener('change', updateTotals);
+    });
+
+    qtyInputs.forEach(function(inp) {
+        inp.addEventListener('input', function() {
+            var row = inp.closest('tr');
+            var cb  = row.querySelector('.quote-item-cb');
+            if (cb && !cb.checked && parseInt(inp.value) > 1) {
+                cb.checked = true;
+            }
+            updateTotals();
+        });
+    });
+
+    mandSwitches.forEach(function(sw) {
+        sw.addEventListener('change', function() {
+            updateMandLabel(this);
+            // Nếu gạt sang Bắt buộc → tự động check item nếu chưa chọn
+            var row = this.closest('tr');
+            var cb  = row.querySelector('.quote-item-cb');
+            if (this.checked && cb && !cb.checked) {
+                cb.checked = true;
+            }
+            updateTotals();
+        });
+    });
+
+    // ── Tìm kiếm & Lọc ───────────────────────────────────────────────────
     function applyFilter() {
-        const q = (searchInput ? searchInput.value : '').toLowerCase().trim();
+        var q = (searchInput ? searchInput.value : '').toLowerCase().trim();
         rows.forEach(function(row) {
-            const kind = row.dataset.kind;
-            const mandatory = row.dataset.mandatory;
-            const search = row.dataset.search;
-            let matchFilter = true;
+            var kind      = row.dataset.kind;
+            var mandatory = row.dataset.mandatory || '0';
+            var search    = row.dataset.search || '';
+            var sw        = row.querySelector('.quote-mandatory-switch');
+            if (sw) mandatory = sw.checked ? '1' : '0';
+
+            var matchFilter = true;
             if (currentFilter === 'SERVICE' || currentFilter === 'PART') {
                 matchFilter = (kind === currentFilter);
             } else if (currentFilter === 'MANDATORY') {
@@ -250,26 +370,33 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (currentFilter === 'OPTIONAL') {
                 matchFilter = (mandatory === '0');
             }
-            const matchSearch = (!q || search.includes(q));
+            var matchSearch = (!q || search.includes(q));
             row.style.display = (matchFilter && matchSearch) ? '' : 'none';
         });
     }
 
     if (searchInput) searchInput.addEventListener('input', applyFilter);
+
     filterBtns.forEach(function(btn) {
         btn.addEventListener('click', function() {
-            filterBtns.forEach(b => {
-                b.classList.remove('active', 'btn-primary');
-                if (!b.classList.contains('btn-outline-danger') && !b.classList.contains('btn-outline-secondary')) {
-                    b.classList.add('btn-outline-primary');
-                }
+            filterBtns.forEach(function(b) {
+                b.classList.remove('active', 'btn-primary', 'btn-danger', 'btn-secondary');
+                var base = b.dataset.filter === 'MANDATORY' ? 'btn-outline-danger'
+                         : b.dataset.filter === 'OPTIONAL'  ? 'btn-outline-secondary'
+                         : 'btn-outline-primary';
+                b.className = 'btn btn-sm ' + base + ' filter-kind-btn';
             });
-            this.classList.remove('btn-outline-primary');
-            this.classList.add('active', 'btn-primary');
+            var activeClass = this.dataset.filter === 'MANDATORY' ? 'btn-danger'
+                            : this.dataset.filter === 'OPTIONAL'  ? 'btn-secondary'
+                            : 'btn-primary';
+            this.className = 'btn btn-sm ' + activeClass + ' filter-kind-btn active';
             currentFilter = this.dataset.filter;
             applyFilter();
         });
     });
+
+    // ── Khởi tạo tổng ban đầu ────────────────────────────────────────────
+    updateTotals();
 });
 </script>
 {% endblock %}
