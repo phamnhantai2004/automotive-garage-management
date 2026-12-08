@@ -1,159 +1,156 @@
-# 🚗 HỆ THỐNG QUẢN LÝ DỊCH VỤ SỬA CHỮA & BẢO DƯỠNG Ô TÔ
-## (Automotive Garage Management System)
+# HỆ THỐNG QUẢN LÝ DỊCH VỤ SỬA CHỮA & BẢO DƯỠNG Ô TÔ
+## (GaraManager – Automotive Garage Management System)
 
 [![Python](https://img.shields.io/badge/Python-3.13%20%7C%203.14-blue.svg)](https://www.python.org/)
 [![Django](https://img.shields.io/badge/Django-6.0.9-green.svg)](https://www.djangoproject.com/)
-[![MySQL](https://img.shields.io/badge/MySQL-8.4%20InnoDB-orange.svg)](https://www.mysql.com/)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-54%20PASS-brightgreen.svg)]()
+[![MySQL](https://img.shields.io/badge/MySQL-8.0%20%7C%208.4%20InnoDB-orange.svg)](https://www.mysql.com/)
+[![PDF](https://img.shields.io/badge/PDF%20Invoice-ReportLab-red.svg)](https://www.reportlab.com/)
 [![Status](https://img.shields.io/badge/Status-Completed%20%26%20Verified-success.svg)]()
 
 > Đồ án chuyên ngành Công nghệ Thông tin — Khoa CNTT, Trường Đại học Kiến trúc Đà Nẵng.  
-> Ứng dụng web toàn diện số hóa toàn bộ quy trình dịch vụ cho một gara ô tô chuyên nghiệp: từ đặt lịch, tiếp nhận, chẩn đoán, báo giá chọn lọc, đặt cọc, sửa chữa, kiểm tra KCS, thanh toán, quản lý kho phụ tùng đến bàn giao xe và tự động nhắc lịch bảo dưỡng định kỳ.
+> Ứng dụng web số hóa khép kín toàn bộ quy trình dịch vụ cho gara ô tô: **Đặt lịch → Tiếp nhận → Kiểm tra & Tự động đề xuất dịch vụ/phụ tùng → Báo giá & Duyệt chọn lọc → Đặt cọc 30% → Phân công & Sửa chữa hàng loạt → Nghiệm thu KCS → Quyết toán → Bàn giao xe gửi Hóa đơn PDF qua Email → Báo cáo doanh thu & Nhắc lịch bảo dưỡng định kỳ**.
 
 ---
 
-## 📌 1. TỔNG QUAN DỰ ÁN
+## 1. TỔNG QUAN DỰ ÁN
 
 | Thông tin | Chi tiết |
 |---|---|
 | **Tên đề tài** | Xây dựng hệ thống quản lý dịch vụ sửa chữa và bảo dưỡng ô tô |
-| **Công nghệ nền tảng** | Python 3.13+/3.14, Django 6.0.9, MySQL 8.4 Server, Bootstrap 5, Chart.js |
-| **Mô hình kiến trúc** | Modular Monolith theo Service-Selector Pattern; Transaction Atomic & Lock (`select_for_update`) |
-| **Quy mô tính năng** | **25/25 User Stories hoàn thành 100% (97/97 Story Points)** |
-| **Phạm vi hoàn thiện** | 23 Stories cốt lõi + US-24 (Nhắc bảo dưỡng) + US-25 (Quản lý kho phụ tùng) |
-| **Tính năng nâng cao** | Duyệt báo giá chọn lọc, Đặt cọc 30%, In ấn hóa đơn A4, Thông báo nội bộ |
-| **Độ tin cậy kiểm thử** | **54/54 automated test cases đạt 100% PASS trên MySQL** |
+| **Công nghệ nền tảng** | Python 3.13+/3.14, Django 6.0.9, MySQL InnoDB, Bootstrap 5, Chart.js, ReportLab |
+| **Mô hình kiến trúc** | Modular Monolith (Service–Selector Pattern), `transaction.atomic()` & khóa `select_for_update()` |
+| **Quy mô nghiệp vụ** | **25/25 User Stories (97/97 Story Points)** + **UC-26 Tính tổng báo giá tại máy chủ** |
+| **Phạm vi hoàn thiện** | 23 Stories cốt lõi + **US-24** (Nhắc lịch bảo dưỡng) + **US-25** (Quản lý kho phụ tùng) |
+| **Tính năng nâng cao** | Tự động đề xuất dịch vụ/phụ tùng (AI Gemini + Rule-Based), Duyệt báo giá chọn lọc, Đặt cọc 30% VietQR, Hoàn thành hàng loạt công việc KTV, Tự động gửi Hóa đơn PDF tiếng Việt qua Gmail, Tự động mở khung giờ hẹn 7 ngày tới |
+| **Giao diện & UX** | Chủ đạo Xanh dương (`#0099CC`) & Trắng, Trang chủ 3 banner tự chuyển sau 1.5s, Modal xác nhận 2 bước |
 
 ---
 
-## 🌟 2. CÁC TÍNH NĂNG NỔI BẬT
+## 2. CÁC TÍNH NĂNG NỔI BẬT
 
-### 👤 Phân quyền & Quản trị tài khoản (3 Vai trò)
-- **Khách hàng (Customer):** Đăng ký tài khoản, đăng nhập, quản lý thông tin xe, đặt lịch hẹn trực tuyến, duyệt báo giá chọn lọc, chuyển khoản đặt cọc 30%, theo dõi tiến độ sửa chữa xe thời gian thực, xem và in phiếu thanh toán, nhận thông báo nhắc bảo dưỡng.
-- **Kỹ thuật viên (Technician):** Đăng nhập với mật khẩu khởi tạo (bắt buộc đổi mật khẩu lần đầu), xem danh sách xe và công việc được phân công, ghi nhận kết quả chẩn đoán kỹ thuật, gửi trực tiếp bản nháp báo giá, cập nhật tiến độ thi công.
-- **Quản lý gara (Manager):** Quản lý nhân sự kỹ thuật, cấu hình danh mục dịch vụ/phụ tùng, quản lý tồn kho và biến động kho, xác nhận lịch hẹn, lập phiếu tiếp nhận xe, phân công thợ, phát hành báo giá và báo giá phát sinh, kiểm tra chất lượng xuất xưởng (KCS), ghi nhận thanh toán và phê duyệt cọc 30%, bàn giao xe, xem báo cáo doanh thu và dịch vụ.
+### Phân quyền 3 Vai trò (RBAC chặt chẽ tại máy chủ)
+- **Khách hàng (`customer`):** Đăng ký tài khoản, quản lý phương tiện (hiển thị tên xe trước biển số), đặt lịch hẹn chọn ngày & khung giờ còn trống, duyệt báo giá chọn lọc (Bắt buộc / Tự chọn), chuyển khoản đặt cọc 30% qua VietQR, theo dõi tiến độ sửa chữa, xem/in chứng từ và nhận Hóa đơn PDF qua email khi bàn giao xe.
+- **Kỹ thuật viên (`technician`):** Đăng nhập (hỗ trợ bắt buộc đổi mật khẩu lần đầu), nhận việc kiểm tra & sửa chữa, ghi kết quả kiểm tra kèm **Đề xuất dịch vụ / phụ tùng tự động**, tích chọn nhiều công việc sửa chữa để **hoàn thành hàng loạt** và xem danh mục công việc đã thực hiện.
+- **Quản lý gara (`manager`):** Quản lý tài khoản KTV, quản lý danh mục 50 dịch vụ/phụ tùng & tồn kho, duyệt lịch hẹn, tiếp nhận xe (theo lịch hoặc khách vãng lai), lập & gửi báo giá gốc / phát sinh, duyệt khoản cọc 30% (tự động trừ công nợ), phân công KTV, nghiệm thu KCS, thu tiền, bàn giao xe và theo dõi Báo cáo doanh thu.
 
-### ⚙️ Điểm sáng kỹ thuật & Nghiệp vụ chuyên sâu
-1. **Duyệt báo giá chọn lọc (Selective Quotation Approval):** Khách hàng có thể tick chọn duyệt từng hạng mục sửa chữa không bắt buộc; các hạng mục bắt buộc an toàn kỹ thuật (`is_mandatory`) được khóa chọn mặc định; bảo toàn snapshot đơn giá bất biến theo phiên bản (`Quotation Revision`).
-2. **Quy trình đặt cọc 30% minh bạch:** Đối với đơn sửa chữa giá trị cao, hệ thống sinh khoản cọc 30% kèm thông tin tài khoản ngân hàng; Quản lý có màn hình phê duyệt hoặc từ chối cọc chuyển khoản; tự động khấu trừ công nợ.
-3. **Quản lý kho phụ tùng đơn giản (US-25):** Theo dõi số lượng tồn kho thực tế, ngưỡng cảnh báo tồn thấp, tự động xuất kho phụ tùng khi hoàn tất sửa chữa, ghi nhận lịch sử biến động kho (`StockMovement`).
-4. **Tự động nhắc lịch bảo dưỡng xe (US-24):** Tự động tính toán mốc km (+5.000 km) và mốc ngày (+6 tháng) kế tiếp khi bàn giao xe; hiển thị cảnh báo trực quan trên Dashboard và chi tiết xe kèm nút bấm đặt lịch tức thời.
-5. **Biểu mẫu in ấn chứng từ chuẩn khổ A4:** Thiết kế 3 trang in ấn chuyên nghiệp (In báo giá, Hóa đơn dịch vụ, Biên bản bàn giao xe) hỗ trợ in trực tiếp từ trình duyệt (`window.print()`).
-6. **Hệ thống thông báo nội bộ (`Notification`):** Tự động phát sinh thông báo trong ứng dụng cho khách hàng, kỹ thuật viên và quản lý khi có biến cố nghiệp vụ kèm chuông thông báo trên thanh điều hướng.
-7. **Bảo mật và an toàn dữ liệu:** Chống CSRF trên 100% POST request; chống SQL Injection với Django ORM Parameterized queries; bảo vệ phiên với `SESSION_COOKIE_HTTPONLY`; chống thanh toán trùng bằng **Idempotency-Key** và mã băm `payload_fingerprint`.
+### Điểm sáng kỹ thuật & nghiệp vụ
+1. **Đề xuất dịch vụ & phụ tùng tự động khi kiểm tra (Hybrid AI Gemini + Rule-Based):**
+   - Trong màn hình kiểm tra xe (`UC-11`), KTV nhập triệu chứng, phát hiện và đề xuất kỹ thuật rồi bấm **Đề xuất dịch vụ / phụ tùng**.
+   - Hệ thống ưu tiên gọi **Google Gemini API** (nếu có `GEMINI_API_KEY`) và tự động chuyển về **bộ phân tích kỹ thuật tiếng Việt nội bộ** (12 nhóm lỗi ô tô cốt lõi) khi không có key/mất mạng — tự động tích chọn đúng dịch vụ, phụ tùng thay thế, số lượng và phân loại **Bắt buộc / Tự chọn**.
+2. **Tự động mở khung giờ tiếp nhận 7 ngày tới (`ensure_upcoming_slots`):**
+   - Hệ thống tự động khởi tạo các khung giờ hành chính (Sáng `08:00–12:00`, Chiều `13:00–17:00`, sức chứa 3 xe/khung) cho 7 ngày tới theo giờ Việt Nam (`Asia/Ho_Chi_Minh`), tránh tình trạng hết hạn khung giờ đặt lịch.
+3. **Duyệt báo giá chọn lọc & Snapshot đơn giá bất biến:**
+   - Khách hàng có thể tích giữ hoặc bỏ chọn các hạng mục tùy chọn; các hạng mục bắt buộc an toàn (`is_mandatory`) được khóa mặc định. Đơn giá được chụp snapshot theo từng phiên bản báo giá (`revision`) để không bị ảnh hưởng khi bảng giá danh mục thay đổi.
+4. **Đặt cọc trước 30% minh bạch & Khấu trừ công nợ rõ ràng:**
+   - Khách hàng đặt cọc chuyển khoản kèm mã VietQR; Quản lý thấy ngay cảnh báo & nút **Duyệt cọc** trong thẻ *Chi phí & Thanh toán* và màn hình *Thu tiền* để xác nhận trừ thẳng 30% vào số tiền còn lại. Khi hủy phiếu trước sửa chữa, hệ thống tự động chuyển cọc sang trạng thái **Đã hoàn cọc (`REFUNDED`)**.
+5. **Hoàn thành hàng loạt công việc sửa chữa cho KTV:**
+   - KTV có thể tích chọn nhiều mục công việc `REPAIR` trên Dashboard hoặc Danh sách công việc để hoàn thành cùng lúc trong một giao dịch nguyên tử; hệ thống tự động trừ tồn kho phụ tùng và chuyển phiếu sang `AWAITING_CHECK` khi tất cả hạng mục đã xong.
+6. **Tự động xuất & gửi Hóa đơn PDF tiếng Việt qua Gmail khi bàn giao xe:**
+   - Khi Quản lý hoàn tất `Bàn giao xe`, hệ thống dùng **ReportLab** (font Unicode tiếng Việt) sinh file `HoaDon_<MãPhiếu>_<BiểnSố>.pdf` chứa đầy đủ chi tiết dịch vụ/phụ tùng, lịch sử cọc/thanh toán, mốc bảo dưỡng định kỳ kế tiếp (`+5.000 km` / `+6 tháng`) và tự động đính kèm gửi tới email của khách hàng.
+7. **Quản lý kho phụ tùng (US-25), In chứng từ A4 & An toàn giao dịch:**
+   - Theo dõi tồn kho phụ tùng, cảnh báo tồn thấp, ghi nhật ký biến động kho (`StockMovement`); hỗ trợ in báo giá, hóa đơn, biên bản bàn giao khổ A4; chống thanh toán lặp bằng `request_key` (Idempotency) và `payload_fingerprint`.
 
 ---
 
-## 🏗️ 3. CẤU TRÚC DỰ ÁN
+## 3. CẤU TRÚC DỰ ÁN
 
-```
+```text
 automotive-garage-management/
-├── doc/                               # Toàn bộ tài liệu phân tích thiết kế chuẩn
-│   ├── kehoach/                       # Kế hoạch chi tiết và tiến độ qua các tuần
-│   │   ├── kehoachv1.md               # Kế hoạch khởi tạo ban đầu
-│   │   └── Ke_hoach_code_chi_tiet_Gara_O_To_v2.md  # Kế hoạch code chi tiết v2.2
-│   ├── t1/                            # Tuần 1: Yêu cầu & Kế hoạch
-│   │   ├── BM01_User_Story_Gara_O_To.md            # 25 User Stories & AC
-│   │   ├── BM02_Product_Backlog_Gara_O_To.md       # Product Backlog chi tiết
-│   │   └── BM06_Project_Description_Gara_O_To.md   # Mô tả đề tài đồ án
-│   ├── t2/                            # Tuần 2: Kiến trúc & Mô hình
-│   │   ├── BM01_Use_Case_Specification_Gara_O_To.md # Đặc tả Use Case chi tiết
-│   │   ├── BM02_Class_Specification_Gara_O_To.md    # Đặc tả Lớp & Dịch vụ
-│   │   ├── BM03_ADR_Gara_O_To.md                    # 9 Quyết định kiến trúc ADR
-│   │   ├── BM04_System_Architecture_Gara_O_To.md    # Tài liệu kiến trúc hệ thống
-│   │   └── BM05_UML_Checklist_Gara_O_To.md          # Checklist kiểm tra UML
-│   ├── t3/                            # Tuần 3: CSDL & Môi trường
-│   │   ├── BM04_Database_Schema_Documentation_Gara_O_To.md # CSDL 18 bảng
-│   │   ├── BM05_Environment_Setup_Guide_Gara_O_To.md       # Hướng dẫn môi trường
-│   │   └── BM07_Definition_of_Done_Checklist_Gara_O_To.md  # Checklist DoD
-│   ├── t4/                            # Tuần 4: Thiết kế API
-│   │   └── BM01_Thiet_Ke_API_Gara_O_To.md           # Hợp đồng API chi tiết
-│   ├── t5/                            # Tuần 5: Retrospective & Cải tiến
-│   │   ├── BM02_Bao_Cao_Retrospective.docx/.md      # Báo cáo Sprint Retrospective
-│   │   └── BM04_Theo_Doi_Cai_Tien.docx/.md          # Bảng theo dõi cải tiến
-│   └── t6/                            # Tuần 6: Xác thực & Bảo mật
-│       ├── BM01_Luong_Xac_Thuc.docx/.md             # Luồng xác thực & RBAC
-│       ├── BM02_Checklist_Tich_Hop.docx/.md         # Danh sách kiểm tra tích hợp
-│       └── BM04_Kiem_Tra_Bao_Mat.docx/.md           # Danh sách kiểm tra bảo mật
+├── README.md
 └── garage_management/                 # Mã nguồn ứng dụng Django
-    ├── accounts/                      # Xác thực, User, phân quyền kỹ thuật viên
-    ├── customers/                     # Quản lý khách hàng, phương tiện, nhắc bảo dưỡng
-    ├── catalog/                       # Dịch vụ, phụ tùng, quản lý kho & biến động kho
-    ├── appointments/                  # Đặt lịch hẹn, quản lý slot tiếp nhận
-    ├── workshop/                      # Tiếp nhận xe, kiểm tra, phân công, KCS, bàn giao
-    ├── quotations/                    # Báo giá, duyệt chọn lọc, phiên bản báo giá
-    ├── payments/                      # Thanh toán, cọc 30%, chống lặp Idempotency
-    ├── reports/                       # Báo cáo doanh thu & dịch vụ hoàn thành
-    ├── audit/                         # Lưu vết nhật ký thay đổi trạng thái
-    ├── core/                          # Thông báo nội bộ Notification, context processors
-    ├── templates/                     # Hệ thống giao diện Bootstrap 5 & Mẫu in ấn
-    ├── static/                        # CSS, JS, hình ảnh giao diện
-    ├── manage.py
-    └── requirements.txt
+    ├── garage_management/             # Cấu hình settings.py, urls.py, api_utils.py
+    ├── accounts/                      # Xác thực, User (3 vai trò), quản lý KTV, lệnh seed_demo
+    ├── customers/                     # Hồ sơ khách hàng, phương tiện, nhắc lịch bảo dưỡng (US-24)
+    ├── catalog/                       # Danh mục dịch vụ/phụ tùng, kho & lịch sử biến động (US-25)
+    ├── appointments/                  # Đặt lịch hẹn, tự động sinh slot 7 ngày, duyệt/hủy lịch
+    ├── workshop/                      # Tiếp nhận, kiểm tra, ai_recommender.py, phân công, KCS, hoàn thành hàng loạt
+    ├── quotations/                    # Lập báo giá, duyệt chọn lọc, phiên bản, báo giá phát sinh
+    ├── payments/                      # Đặt cọc 30%, thu tiền chống lặp, bàn giao & pdf_invoice.py
+    ├── reports/                       # Báo cáo doanh thu, phiếu hoàn tất, thống kê dịch vụ
+    ├── audit/                         # Nhật ký kiểm toán thay đổi trạng thái (AuditEvent)
+    ├── core/                          # Trang chủ, Dashboard 3 vai trò, Notification & gửi Email
+    ├── templates/                     # Giao diện Bootstrap 5 & biểu mẫu in A4
+    ├── static/                        # CSS (main.css tông #0099CC & Trắng), JS (main.js)
+    ├── media/                         # 3 ảnh banner trang chủ (banner1.jpg, banner2.jpg, banner3.jpg)
+    ├── .env.example                   # Mẫu cấu hình biến môi trường (DB, Gemini AI, Gmail SMTP)
+    ├── requirements.txt               # Thư viện Python (Django, mysqlclient, Pillow, reportlab...)
+    └── manage.py
 ```
 
 ---
 
-## 🚀 4. HƯỚNG DẪN KHỞI CHẠY NHANH (QUICK START)
+## 4. HƯỚNG DẪN CÀI ĐẶT & KHỞI CHẠY NHANH
 
-### Bước 1: Chuẩn bị môi trường
-- Python 3.13 hoặc 3.14 (64-bit)
-- MySQL Server 8.4 (InnoDB, port 3306)
+### Bước 1: Yêu cầu môi trường
+- **Python:** 3.13 hoặc 3.14 (64-bit)
+- **Database:** MySQL Server 8.0 / 8.4 (InnoDB, charset `utf8mb4`, port `3306`)
 
-### Bước 2: Thiết lập môi trường ảo và cài đặt thư viện
+### Bước 2: Tạo môi trường ảo & cài đặt thư viện
 ```powershell
-# Di chuyển vào thư mục dự án
 cd e:\automotive-garage-management\garage_management
-
-# Kích hoạt môi trường ảo (nếu dùng PowerShell)
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# Cài đặt các gói phụ thuộc
 pip install -r requirements.txt
 ```
 
-### Bước 3: Cấu hình biến môi trường
-Tạo tệp `.env` trong thư mục `garage_management/` với nội dung:
+### Bước 3: Cấu hình biến môi trường (`.env`)
+Sao chép `.env.example` thành `.env` trong thư mục `garage_management/` và điền thông tin máy bạn:
+
 ```dotenv
-SECRET_KEY=django-insecure-your-local-secret-key-change-it
-DEBUG=True
-DATABASE_URL=mysql://garage_dev:your_password@127.0.0.1:3306/garage_db
+DJANGO_SECRET_KEY=dev-local-secret-key-change-in-production-2026
+DJANGO_DEBUG=True
+DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost
+
+# MySQL Database
+DB_NAME=garage_db
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_HOST=127.0.0.1
+DB_PORT=3306
+
+# (Tùy chọn) AI Gemini gợi ý dịch vụ/phụ tùng – nếu để trống hệ thống tự dùng bộ phân tích nội bộ
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+
+# (Tùy chọn) Gmail SMTP để gửi thật hóa đơn PDF về Gmail khách hàng
+# Dùng App Password 16 ký tự từ Google Account -> Security -> App passwords
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=your_garage_gmail@gmail.com
+EMAIL_HOST_PASSWORD=xxxx_xxxx_xxxx_xxxx
+DEFAULT_FROM_EMAIL=GaraManager <your_garage_gmail@gmail.com>
 ```
 
-### Bước 4: Chạy Migration và Nạp dữ liệu mẫu Demo
+### Bước 4: Khởi tạo CSDL
+Đảm bảo dịch vụ MySQL (`MYSQL80`) đang chạy và đã tạo database `garage_db`, sau đó chạy:
+
 ```powershell
-# Chạy migration tạo 18 bảng cơ sở dữ liệu
 python manage.py migrate
-
-# Nạp dữ liệu mẫu sạch cho kịch bản demo (Quản lý, Kỹ thuật viên, Khách hàng, Xe, Danh mục)
-python manage.py seed_demo
 ```
 
-### Bước 5: Chạy toàn bộ kiểm thử tự động (54 Tests)
+### Bước 5: Chạy bộ kiểm thử tự động
 ```powershell
-python manage.py test accounts customers catalog appointments workshop quotations payments reports audit core
+python manage.py test accounts customers catalog appointments workshop quotations payments reports audit core --noinput
 ```
-*Kết quả:* `Ran 54 tests ... OK` (100% tests PASS).
 
-### Bước 6: Khởi động máy chủ Web
+### Bước 6: Khởi chạy máy chủ phát triển
 ```powershell
 python manage.py runserver
 ```
-Truy cập ứng dụng tại: **`http://127.0.0.1:8000/`**
-
 ---
 
-## 👥 5. TÀI KHOẢN TRẢI NGHIỆM DEMO
+## 5. TÀI KHOẢN TRẢI NGHIỆM DEMO (`seed_demo`)
 
-Sau khi chạy lệnh `seed_demo`, hệ thống đã sẵn sàng với 3 tài khoản tương ứng 3 vai trò:
-
-| Vai trò | Email đăng nhập | Mật khẩu mặc định | Giao diện điều hướng |
+| Vai trò | Email đăng nhập | Mật khẩu mặc định | Chức năng chính |
 |---|---|---|---|
-| **Quản lý gara (Manager)** | `manager@garage.local` | `admin123` | Dashboard Quản lý, Tiếp nhận, Báo giá, Thu tiền, Kho, Báo cáo |
-| **Kỹ thuật viên (Technician)** | `tech1@garage.local` | `tech123` | Danh sách công việc, Ghi kết quả kiểm tra, Cập nhật tiến độ |
-| **Khách hàng (Customer)** | `customer1@example.com` | `cust123` | Dashboard Khách hàng, Xe cá nhân, Đặt lịch hẹn, Duyệt báo giá |
+| **Admin (Superuser)** | `admin@gara.local` | `Demo@2026` | Toàn quyền hệ thống & trang `/admin/` |
+| **Quản lý gara (Manager)** | `m1@gara.local` | `Demo@2026` | Duyệt lịch, tiếp nhận, báo giá, duyệt cọc, KCS, thu tiền, bàn giao, kho & báo cáo |
+| **Kỹ thuật viên (Technician)** | `t1@gara.local` / `t2@gara.local` | `Demo@2026` | Kiểm tra xe & đề xuất tự động, tích chọn hoàn thành hàng loạt công việc |
+| **Khách hàng (Customer)** | `c1@khach.local` / `c2@khach.local` | `Demo@2026` | Quản lý xe, đặt lịch hẹn, duyệt báo giá chọn lọc, đặt cọc 30%, nhận hóa đơn PDF |
 
 ---
 
-## 📄 6. BẢN QUYỀN VÀ BẢO LƯU HỌC THUẬT
-Đồ án được thực hiện phục vụ mục đích nghiên cứu, học tập và bảo vệ tốt nghiệp chuyên ngành Công nghệ Thông tin tại Trường Đại học Kiến trúc Đà Nẵng.
+## 6. BẢN QUYỀN & MỤC ĐÍCH HỌC THUẬT
+Đồ án được xây dựng phục vụ mục đích nghiên cứu, học tập và bảo vệ tốt nghiệp chuyên ngành Công nghệ Thông tin tại Trường Đại học Kiến trúc Đà Nẵng.
