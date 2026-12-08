@@ -39,9 +39,13 @@ def parse_date_range_vn(from_date, to_date):
 def get_revenue_summary(start_dt, end_dt):
     """
     Tổng hợp doanh thu trong kỳ [start_dt, end_dt).
-    Tổng hợp theo Payment.amount thực nhận, không nhân đôi theo quote/order.
+    Tổng hợp theo Payment.amount thực nhận đã được CONFIRMED, không tính khoản chờ xác nhận hoặc đã hoàn cọc.
     """
-    payments = Payment.objects.filter(paid_at__gte=start_dt, paid_at__lt=end_dt)
+    payments = Payment.objects.filter(
+        paid_at__gte=start_dt,
+        paid_at__lt=end_dt,
+        status=Payment.STATUS_CONFIRMED,
+    )
 
     total_revenue = payments.aggregate(total=Sum("amount"))["total"] or Decimal(0)
     cash_revenue = payments.filter(method=Payment.METHOD_CASH).aggregate(total=Sum("amount"))["total"] or Decimal(0)
@@ -126,10 +130,10 @@ def get_service_usage_summary(start_dt, end_dt):
 
 
 def get_payments_queryset(start_dt, end_dt):
-    """Danh sách chi tiết các khoản thu trong kỳ."""
+    """Danh sách chi tiết các khoản thu đã xác nhận trong kỳ."""
     return (
         Payment.objects
-        .filter(paid_at__gte=start_dt, paid_at__lt=end_dt)
+        .filter(paid_at__gte=start_dt, paid_at__lt=end_dt, status=Payment.STATUS_CONFIRMED)
         .select_related("order__vehicle__customer", "received_by")
         .order_by("-paid_at")
     )

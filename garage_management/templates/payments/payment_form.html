@@ -29,11 +29,59 @@
                         <span class="text-muted small">Đã thu trước đó:</span>
                         <span class="price-badge price-badge-success">{{ total_paid|vnd }} ₫</span>
                     </div>
+                    {% if pending_deposit > 0 %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-warning-emphasis small fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Cọc khách chuyển khoản chờ duyệt:</span>
+                        <span class="badge bg-warning text-dark price-text">{{ pending_deposit|vnd }} ₫</span>
+                    </div>
+                    {% endif %}
                     <div class="d-flex justify-content-between align-items-center pt-1">
                         <span class="fw-bold text-dark">Số tiền còn thiếu:</span>
                         <span class="price-badge price-badge-danger fs-6">{{ remaining_due|vnd }} ₫</span>
                     </div>
+                    {% if pending_deposit > 0 %}
+                    <div class="d-flex justify-content-between align-items-center pt-1">
+                        <span class="text-muted small">Dự kiến còn thiếu sau khi duyệt cọc:</span>
+                        <span class="price-badge">{{ remaining_after_pending|vnd }} ₫</span>
+                    </div>
+                    {% endif %}
                 </div>
+
+                {% if pending_deposits %}
+                <div class="alert alert-warning border-warning-subtle mb-4">
+                    <div class="fw-bold small mb-2">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        Khách hàng đã gửi khoản cọc đang chờ xác nhận — hãy duyệt cọc trước để hệ thống tự động trừ tiền trước khi thu phần còn lại:
+                    </div>
+                    {% for dep in pending_deposits %}
+                    <div class="d-flex justify-content-between align-items-center gap-2 bg-white rounded border p-2 {% if not forloop.last %}mb-2{% endif %}">
+                        <div class="small">
+                            <strong class="text-dark">{{ dep.amount|vnd }} ₫</strong>
+                            <span class="text-muted">({{ dep.note|default:"Chuyển khoản cọc" }})</span>
+                        </div>
+                        <div class="d-flex gap-1">
+                            <form method="post" action="{% url 'payments:payment_confirm_deposit' dep.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="CONFIRMED">
+                                <input type="hidden" name="next" value="{{ request.path }}">
+                                <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                                    <i class="bi bi-check-lg me-1"></i>Xác nhận cọc &amp; Trừ tiền
+                                </button>
+                            </form>
+                            <form method="post" action="{% url 'payments:payment_confirm_deposit' dep.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="decision" value="REJECTED">
+                                <input type="hidden" name="note" value="Chưa nhận được chuyển khoản">
+                                <input type="hidden" name="next" value="{{ request.path }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Từ chối khoản cọc">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
 
                 <form method="post" novalidate>
                     {% csrf_token %}

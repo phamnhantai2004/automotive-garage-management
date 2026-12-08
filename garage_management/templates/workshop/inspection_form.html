@@ -1,26 +1,571 @@
-{% extends "base.html" %}{% block title %}Kết quả kiểm tra{% endblock %}
+{% extends "base.html" %}
+{% block title %}Ghi kết quả kiểm tra & Đề xuất sửa chữa – Phiếu {{ task.order.code }}{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center"><div class="col-lg-6">
-<div class="d-flex align-items-center gap-2 mb-3">
-    <a href="{% url 'workshop:order_detail' task.order_id %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
-    <div>
-        <h1 class="h4 fw-bold mb-0"><i class="bi bi-clipboard2-check text-primary me-2"></i>Ghi kết quả kiểm tra</h1>
-        <small class="text-muted">Phiếu <strong>{{ task.order.code }}</strong> – Xe: <strong>{{ task.order.vehicle.plate_normalized }}</strong></small>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'workshop:order_detail' task.order_id %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Phiếu {{ task.order.code }}
+        </a>
+        <div>
+            <h1 class="h4 fw-bold mb-0">
+                <i class="bi bi-clipboard2-check text-primary me-2"></i>Ghi Kết Quả Kiểm Tra & Đề Xuất Sửa Chữa
+            </h1>
+            <small class="text-muted">
+                Phiếu <strong>{{ task.order.code }}</strong> •
+                Xe: <strong>{{ task.order.vehicle.plate_normalized }}</strong> ({{ task.order.vehicle.brand }} {{
+                task.order.vehicle.model }}) •
+                Khách: <strong>{{ task.order.customer.full_name }}</strong>
+            </small>
+        </div>
     </div>
 </div>
 
-<div class="alert alert-light border small py-2 mb-3">
-    <i class="bi bi-info-circle text-primary me-1"></i>
-    Mục <strong>Triệu chứng khách mô tả</strong> đã được tự động điền từ yêu cầu ban đầu của khách (khi đặt lịch hoặc tiếp nhận). KTV có thể bổ sung thêm nếu cần.
+<div class="alert alert-primary bg-primary-subtle border-0 py-2 small mb-4">
+    <i class="bi bi-info-circle-fill text-primary me-1"></i>
+    Kỹ thuật viên xác nhận lỗi và <strong>đề xuất các dịch vụ & phụ tùng thay thế</strong> ngay tại đây.
+    Những lỗi nghiêm trọng cần bắt buộc thay hãy gạt trạng thái sang <span class="badge bg-danger">Bắt buộc</span>,
+    các mục khác hoặc không có trong danh sách lỗi sẽ là <span class="badge bg-secondary">Tự chọn</span> để khách hàng
+    linh hoạt quyết định khi duyệt giá.
 </div>
 
-<div class="form-card">
-<form method="post" novalidate>{% csrf_token %}
-{% for field in form %}
-<div class="mb-3"><label class="form-label">{{ field.label }}</label>{{ field }}
-{% if field.errors %}<div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>{% endif %}
-</div>{% endfor %}
-<button type="submit" class="btn btn-primary w-100 mt-2" data-loading-text="Đang lưu...">
-<i class="bi bi-check-circle me-2"></i>Lưu kết quả kiểm tra & Tiếp tục lập báo giá</button>
-</form></div></div></div>
+<form method="post" novalidate id="inspectionForm">
+    {% csrf_token %}
+    <div class="row g-4 mb-4">
+        <!-- Cột trái: Thông tin chẩn đoán lỗi & Nút lưu -->
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0 sticky-top" style="top: 80px; z-index: 10;">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="bi bi-wrench-adjustable me-2"></i>Chẩn đoán & Kết luận kỹ thuật
+                </div>
+                <div class="card-body">
+                    {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}
+                        <div class="text-danger small mt-1">{% for e in field.errors %}{{ e }}{% endfor %}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+
+                    <!-- Nút phân tích AI / Gợi ý tự động dịch vụ & phụ tùng -->
+                    <div class="p-3 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 mb-3">
+                        <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm" id="btnAutoSuggest">
+                            Đề xuất dịch vụ / phụ tùng
+                        </button>
+                        <div class="form-check mt-2 mb-0">
+                            <input class="form-check-input" type="checkbox" id="chkAutoApplySuggest" checked>
+                            <label class="form-check-label small text-secondary" for="chkAutoApplySuggest">
+                                Tự động tích chọn các mục phù hợp vào bảng đề xuất bên phải
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Tóm tắt số hạng mục KTV đề xuất -->
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small text-muted">Tổng số mục đề xuất:</span>
+                            <span class="badge bg-primary fs-6" id="totalProposedCount">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small text-danger fw-semibold"><i
+                                    class="bi bi-exclamation-octagon-fill me-1"></i>Mục bắt buộc (Bắt buộc thay):</span>
+                            <span class="badge bg-danger fs-6" id="mandatoryCount">0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small text-secondary"><i class="bi bi-check-circle me-1"></i>Mục tự chọn
+                                (Khuyến nghị thêm):</span>
+                            <span class="badge bg-secondary fs-6" id="optionalCount">0</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success btn-lg w-100 fw-bold py-2 shadow-sm"
+                        data-loading-text="Đang lưu...">
+                        <i class="bi bi-check2-circle me-2"></i>Lưu Kết Quả & Tiếp Tục Lập Báo Giá
+                    </button>
+                    <div class="form-text small text-muted text-center mt-2">
+                        Dữ liệu đề xuất sẽ được tự động đồng bộ sang màn hình lập báo giá gốc gửi cho khách hàng.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cột phải: Danh mục Dịch vụ & Phụ tùng đề xuất -->
+        <div class="col-lg-7">
+            <div class="card shadow-sm border-0">
+                <div
+                    class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-bold"><i class="bi bi-box-seam me-2"></i>Đề xuất Dịch vụ sửa chữa & Phụ tùng thay
+                        thế</span>
+                    <span class="badge bg-light text-primary fw-bold">{{ catalog_items.count }} hạng mục trong danh
+                        mục</span>
+                </div>
+                <div class="card-body">
+                    <!-- Khung hiển thị kết quả gợi ý tự động (AI Gemini / Rule-Based) -->
+                    <div id="aiSuggestionPanel"
+                        class="d-none mb-3 p-3 rounded-3 border border-info bg-info-subtle bg-opacity-25">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
+                            <div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-bold text-primary">
+                                        <i class="bi bi-cpu me-1"></i>Đề xuất tự động từ chẩn đoán
+                                    </span>
+                                    <span class="badge bg-primary" id="aiSourceBadge">AI</span>
+                                </div>
+                                <div class="small text-dark mt-1" id="aiSummaryText"></div>
+                                <div class="small text-muted fst-italic d-none" id="aiFallbackNote"></div>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-primary fw-semibold"
+                                    id="btnApplyAllSuggestions">
+                                    <i class="bi bi-check2-all me-1"></i>Áp dụng tất cả
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    id="btnCloseSuggestionPanel" title="Ẩn khung gợi ý">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="aiSuggestionList" class="d-flex flex-column gap-2"></div>
+                    </div>
+
+                    <!-- Thanh tìm kiếm & Bộ lọc -->
+                    <div class="row g-2 mb-3 align-items-center">
+                        <div class="col-md-6">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                <input type="text" id="catalogSearchInput" class="form-control"
+                                    placeholder="Tìm dịch vụ / phụ tùng (phanh, nhớt, bugi...)">
+                            </div>
+                        </div>
+                        <div class="col-md-6 d-flex gap-1 justify-content-md-end flex-wrap">
+                            <button type="button" class="btn btn-sm btn-primary filter-btn active" data-filter="ALL">Tất
+                                cả</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary filter-btn"
+                                data-filter="SERVICE">Dịch vụ</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary filter-btn"
+                                data-filter="PART">Phụ tùng</button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive border rounded" style="max-height: 600px; overflow-y: auto;">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="text-center" style="width: 50px;">Đề xuất</th>
+                                    <th style="width: 95px;">Loại</th>
+                                    <th>Tên Dịch vụ / Phụ tùng</th>
+                                    <th class="text-center" style="width: 80px;">Số lượng</th>
+                                    <th class="text-center" style="width: 140px;">Quy cách</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in catalog_items %}
+                                <tr class="catalog-item-row" data-kind="{{ item.kind }}"
+                                    data-search="{{ item.code|lower }} {{ item.name|lower }}">
+                                    <!-- Cột chọn đề xuất -->
+                                    <td class="text-center">
+                                        <input type="checkbox" name="proposed_catalog_ids" value="{{ item.pk }}"
+                                            class="form-check-input item-select-cb" id="pcb_{{ item.pk }}"
+                                            style="width: 1.25rem; height: 1.25rem; cursor: pointer;">
+                                    </td>
+                                    <!-- Loại -->
+                                    <td>
+                                        <span
+                                            class="badge {% if item.kind == 'SERVICE' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                                            {{ item.get_kind_display }}
+                                        </span>
+                                    </td>
+                                    <!-- Tên & Mã -->
+                                    <td>
+                                        <label for="pcb_{{ item.pk }}" class="fw-semibold d-block mb-0"
+                                            style="cursor: pointer;">
+                                            {{ item.name }}
+                                        </label>
+                                        <small class="text-muted"><code>{{ item.code }}</code> • ĐVT: {{ item.unit }}</small>
+                                        <!-- Ô ghi chú lỗi kỹ thuật (tùy chọn) -->
+                                        <div class="mt-1 item-note-box d-none">
+                                            <input type="text" name="note_{{ item.pk }}"
+                                                placeholder="Ghi chú lỗi chi tiết (vd: mòn rách, rò rỉ...)"
+                                                class="form-control form-control-sm py-0" style="font-size: 0.8rem;">
+                                        </div>
+                                    </td>
+                                    <!-- Số lượng -->
+                                    <td class="text-center">
+                                        <input type="number" name="quantity_{{ item.pk }}" value="1" min="1"
+                                            class="form-control form-control-sm text-center fw-bold item-qty-input"
+                                            style="width: 65px; margin: 0 auto;">
+                                    </td>
+                                    <!-- Trạng thái: Bắt buộc vs Tự chọn -->
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-inline-block">
+                                            <input class="form-check-input item-mandatory-switch" type="checkbox"
+                                                role="switch" name="mandatory_{{ item.pk }}" value="1"
+                                                id="mand_sw_{{ item.pk }}" style="cursor: pointer;">
+                                            <label class="form-check-label small fw-bold d-block mandatory-label"
+                                                for="mand_sw_{{ item.pk }}">
+                                                <span class="badge bg-secondary-subtle text-secondary">Tự chọn</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+{{ proposed_dict|json_script:"proposedDataJson" }}
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const proposedData = JSON.parse(document.getElementById('proposedDataJson').textContent || '{}');
+        const selectCheckboxes = document.querySelectorAll('.item-select-cb');
+        const mandatorySwitches = document.querySelectorAll('.item-mandatory-switch');
+        const searchInput = document.getElementById('catalogSearchInput');
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        const rows = document.querySelectorAll('.catalog-item-row');
+        const totalCountEl = document.getElementById('totalProposedCount');
+        const mandatoryCountEl = document.getElementById('mandatoryCount');
+        const optionalCountEl = document.getElementById('optionalCount');
+        let currentFilter = 'ALL';
+
+        // Nạp dữ liệu đề xuất trước đó (nếu đã lưu kết quả kiểm tra trước)
+        Object.keys(proposedData).forEach(function (itemId) {
+            const item = proposedData[itemId];
+            const cb = document.getElementById('pcb_' + itemId);
+            if (cb) {
+                cb.checked = true;
+                const row = cb.closest('tr');
+                row.classList.add('table-primary');
+                const qtyInput = row.querySelector('.item-qty-input');
+                if (qtyInput && item.quantity) {
+                    qtyInput.value = item.quantity;
+                }
+                const mandSwitch = row.querySelector('.item-mandatory-switch');
+                if (mandSwitch && item.is_mandatory) {
+                    mandSwitch.checked = true;
+                }
+                const noteInput = row.querySelector('input[name="note_' + itemId + '"]');
+                if (noteInput && item.note) {
+                    noteInput.value = item.note;
+                }
+                const noteBox = row.querySelector('.item-note-box');
+                if (noteBox) {
+                    noteBox.classList.remove('d-none');
+                }
+            }
+        });
+
+        function updateLabel(mandSwitch) {
+            const label = mandSwitch.closest('td').querySelector('.mandatory-label');
+            if (mandSwitch.checked) {
+                label.innerHTML = '<span class="badge bg-danger"><i class="bi bi-exclamation-circle me-1"></i>Bắt buộc</span>';
+            } else {
+                label.innerHTML = '<span class="badge bg-secondary-subtle text-secondary">Tự chọn</span>';
+            }
+        }
+
+        function calculateStats() {
+            let total = 0;
+            let mandatory = 0;
+            let optional = 0;
+
+            selectCheckboxes.forEach(function (cb) {
+                if (cb.checked) {
+                    total++;
+                    const row = cb.closest('tr');
+                    const mandSwitch = row.querySelector('.item-mandatory-switch');
+                    if (mandSwitch && mandSwitch.checked) {
+                        mandatory++;
+                    } else {
+                        optional++;
+                    }
+                }
+            });
+
+            if (totalCountEl) totalCountEl.textContent = total;
+            if (mandatoryCountEl) mandatoryCountEl.textContent = mandatory;
+            if (optionalCountEl) optionalCountEl.textContent = optional;
+        }
+
+        // Sự kiện khi KTV tick/bỏ tick chọn đề xuất
+        selectCheckboxes.forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                const row = this.closest('tr');
+                const noteBox = row.querySelector('.item-note-box');
+                if (this.checked) {
+                    row.classList.add('table-primary');
+                    if (noteBox) noteBox.classList.remove('d-none');
+                } else {
+                    row.classList.remove('table-primary');
+                    if (noteBox) noteBox.classList.add('d-none');
+                }
+                calculateStats();
+            });
+        });
+
+        // Sự kiện khi KTV gạt switch Bắt buộc / Tự chọn
+        mandatorySwitches.forEach(function (sw) {
+            updateLabel(sw);
+            sw.addEventListener('change', function () {
+                updateLabel(this);
+                // Nếu người dùng gạt sang bắt buộc thì tự động tick chọn đề xuất nếu chưa chọn
+                const row = this.closest('tr');
+                const cb = row.querySelector('.item-select-cb');
+                if (this.checked && !cb.checked) {
+                    cb.checked = true;
+                    row.classList.add('table-primary');
+                    const noteBox = row.querySelector('.item-note-box');
+                    if (noteBox) noteBox.classList.remove('d-none');
+                }
+                calculateStats();
+            });
+        });
+
+        // Lọc theo từ khóa tìm kiếm & loại danh mục
+        function applyFilter() {
+            const query = (searchInput.value || '').toLowerCase().trim();
+            rows.forEach(function (row) {
+                const kind = row.dataset.kind;
+                const text = row.dataset.search || '';
+                const matchQuery = !query || text.includes(query);
+                const matchKind = (currentFilter === 'ALL') || (kind === currentFilter);
+                if (matchQuery && matchKind) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', applyFilter);
+        }
+
+        filterBtns.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                filterBtns.forEach(b => b.classList.remove('active', 'btn-primary'));
+                filterBtns.forEach(b => b.classList.add('btn-outline-primary'));
+                this.classList.remove('btn-outline-primary');
+                this.classList.add('active', 'btn-primary');
+                currentFilter = this.dataset.filter;
+                applyFilter();
+            });
+        });
+
+        // Khởi tạo tính toán ban đầu
+        calculateStats();
+
+        // =========================================================================
+        // PHƯƠNG ÁN C: GỢI Ý TỰ ĐỘNG DỊCH VỤ & PHỤ TÙNG (AI GEMINI + FALLBACK)
+        // =========================================================================
+        const suggestUrl = "{% url 'workshop:inspection_suggest_items' task.pk %}";
+        const csrfToken = document.querySelector('#inspectionForm input[name="csrfmiddlewaretoken"]')?.value || '';
+        const symptomsInput = document.getElementById('id_symptoms');
+        const findingsInput = document.getElementById('id_findings');
+        const recommendationsInput = document.getElementById('id_recommendations');
+        const btnAutoSuggest = document.getElementById('btnAutoSuggest');
+        const chkAutoApply = document.getElementById('chkAutoApplySuggest');
+        const suggestStatusHint = document.getElementById('suggestStatusHint');
+        const aiPanel = document.getElementById('aiSuggestionPanel');
+        const aiSourceBadge = document.getElementById('aiSourceBadge');
+        const aiSummaryText = document.getElementById('aiSummaryText');
+        const aiFallbackNote = document.getElementById('aiFallbackNote');
+        const aiSuggestionList = document.getElementById('aiSuggestionList');
+        const btnApplyAllSuggestions = document.getElementById('btnApplyAllSuggestions');
+        const btnCloseSuggestionPanel = document.getElementById('btnCloseSuggestionPanel');
+        const catalogTbody = document.querySelector('#inspectionForm table tbody');
+        let latestSuggestions = [];
+
+        function applyOneSuggestion(item) {
+            const cb = document.getElementById('pcb_' + item.catalog_item_id);
+            if (!cb) return false;
+            const row = cb.closest('tr');
+            cb.checked = true;
+            row.classList.add('table-primary');
+
+            const qtyInput = row.querySelector('.item-qty-input');
+            if (qtyInput && item.quantity) {
+                qtyInput.value = item.quantity;
+            }
+            const mandSwitch = row.querySelector('.item-mandatory-switch');
+            if (mandSwitch) {
+                mandSwitch.checked = Boolean(item.is_mandatory);
+                updateLabel(mandSwitch);
+            }
+            const noteInput = row.querySelector('input[name="note_' + item.catalog_item_id + '"]');
+            if (noteInput && item.reason && !noteInput.value.trim()) {
+                noteInput.value = item.reason;
+            }
+            const noteBox = row.querySelector('.item-note-box');
+            if (noteBox) {
+                noteBox.classList.remove('d-none');
+            }
+            // Đưa dòng vừa được gợi ý lên đầu bảng để KTV dễ rà soát
+            if (catalogTbody && row.parentNode === catalogTbody) {
+                catalogTbody.prepend(row);
+            }
+            return true;
+        }
+
+        function renderSuggestions(data) {
+            latestSuggestions = data.suggestions || [];
+            if (!aiPanel) return;
+
+            aiPanel.classList.remove('d-none');
+            if (aiSourceBadge) {
+                aiSourceBadge.textContent = data.source_label || 'Gợi ý tự động';
+                aiSourceBadge.className = data.source === 'gemini'
+                    ? 'badge bg-success'
+                    : 'badge bg-primary';
+            }
+            if (aiSummaryText) {
+                aiSummaryText.textContent = data.summary || '';
+            }
+            if (aiFallbackNote) {
+                if (data.fallback_reason) {
+                    aiFallbackNote.textContent = data.fallback_reason;
+                    aiFallbackNote.classList.remove('d-none');
+                } else {
+                    aiFallbackNote.classList.add('d-none');
+                }
+            }
+            if (btnApplyAllSuggestions) {
+                btnApplyAllSuggestions.classList.toggle('d-none', latestSuggestions.length === 0);
+            }
+
+            if (!aiSuggestionList) return;
+            aiSuggestionList.innerHTML = '';
+
+            if (latestSuggestions.length === 0) {
+                aiSuggestionList.innerHTML = '<div class="small text-muted">Không có hạng mục gợi ý nào khớp. KTV vui lòng chọn thủ công ở bảng bên dưới.</div>';
+                return;
+            }
+
+            latestSuggestions.forEach(function (item, idx) {
+                const card = document.createElement('div');
+                card.className = 'd-flex justify-content-between align-items-center gap-2 p-2 bg-white rounded border';
+                const kindBadge = item.kind === 'SERVICE'
+                    ? '<span class="badge bg-info text-dark">Dịch vụ</span>'
+                    : '<span class="badge bg-primary">Phụ tùng</span>';
+                const mandBadge = item.is_mandatory
+                    ? '<span class="badge bg-danger">Bắt buộc</span>'
+                    : '<span class="badge bg-secondary-subtle text-secondary">Tự chọn</span>';
+                card.innerHTML = `
+                <div class="small">
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        ${kindBadge}
+                        <strong>${item.name}</strong>
+                        <span class="text-muted">(SL: ${item.quantity} ${item.unit})</span>
+                        ${mandBadge}
+                    </div>
+                    <div class="text-muted mt-1" style="font-size: 0.78rem;">
+                        <i class="bi bi-lightbulb text-primary me-1"></i>${item.reason || ''}
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap btn-apply-single" data-idx="${idx}">
+                    <i class="bi bi-plus-circle me-1"></i>Chọn
+                </button>
+            `;
+                aiSuggestionList.appendChild(card);
+            });
+
+            aiSuggestionList.querySelectorAll('.btn-apply-single').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const idx = parseInt(this.dataset.idx, 10);
+                    const item = latestSuggestions[idx];
+                    if (item && applyOneSuggestion(item)) {
+                        this.className = 'btn btn-sm btn-success text-nowrap';
+                        this.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã chọn';
+                        calculateStats();
+                    }
+                });
+            });
+
+            // Tự động áp dụng ngay nếu KTV bật tùy chọn
+            if (chkAutoApply && chkAutoApply.checked) {
+                latestSuggestions.slice().reverse().forEach(applyOneSuggestion);
+                aiSuggestionList.querySelectorAll('.btn-apply-single').forEach(function (btn) {
+                    btn.className = 'btn btn-sm btn-success text-nowrap';
+                    btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã chọn';
+                });
+                calculateStats();
+            }
+        }
+
+        async function runAutoSuggest() {
+            const symptoms = (symptomsInput?.value || '').trim();
+            const findings = (findingsInput?.value || '').trim();
+            const recommendations = (recommendationsInput?.value || '').trim();
+
+            if (!symptoms && !findings && !recommendations) {
+                if (suggestStatusHint) {
+                    suggestStatusHint.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-circle me-1"></i>Vui lòng nhập ít nhất Phát hiện khi kiểm tra hoặc Đề xuất sửa chữa trước khi phân tích.</span>';
+                }
+                findingsInput?.focus();
+                return;
+            }
+
+            if (btnAutoSuggest) {
+                btnAutoSuggest.disabled = true;
+                btnAutoSuggest.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Đang phân tích chẩn đoán...';
+            }
+
+            try {
+                const resp = await fetch(suggestUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken,
+                    },
+                    body: JSON.stringify({ symptoms, findings, recommendations }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    throw new Error(data.error || 'Không thể phân tích gợi ý.');
+                }
+                renderSuggestions(data);
+                if (suggestStatusHint) {
+                    suggestStatusHint.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Đã phân tích xong (${data.suggestions.length} mục phù hợp).</span>`;
+                }
+            } catch (err) {
+                if (suggestStatusHint) {
+                    suggestStatusHint.innerHTML = `<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Lỗi: ${err.message}</span>`;
+                }
+            } finally {
+                if (btnAutoSuggest) {
+                    btnAutoSuggest.disabled = false;
+                    btnAutoSuggest.innerHTML = 'Đề xuất dịch vụ / phụ tùng';
+                }
+            }
+        }
+
+        if (btnAutoSuggest) {
+            btnAutoSuggest.addEventListener('click', runAutoSuggest);
+        }
+        if (btnApplyAllSuggestions) {
+            btnApplyAllSuggestions.addEventListener('click', function () {
+                latestSuggestions.slice().reverse().forEach(applyOneSuggestion);
+                if (aiSuggestionList) {
+                    aiSuggestionList.querySelectorAll('.btn-apply-single').forEach(function (btn) {
+                        btn.className = 'btn btn-sm btn-success text-nowrap';
+                        btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã chọn';
+                    });
+                }
+                calculateStats();
+            });
+        }
+        if (btnCloseSuggestionPanel && aiPanel) {
+            btnCloseSuggestionPanel.addEventListener('click', function () {
+                aiPanel.classList.add('d-none');
+            });
+        }
+    });
+</script>
 {% endblock %}

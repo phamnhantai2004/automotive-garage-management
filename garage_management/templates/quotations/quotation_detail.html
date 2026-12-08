@@ -14,6 +14,9 @@
     </div>
     
     <div class="d-flex align-items-center gap-2">
+        <a href="{% url 'quotations:quotation_print' quote.pk %}" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-printer-fill me-1"></i> In Báo giá PDF
+        </a>
         {% if quote.status == 'DRAFT' and user.role in 'manager technician' and quote.lines.exists %}
         <form method="post" action="{% url 'quotations:quotation_send' quote.pk %}">
             {% csrf_token %}

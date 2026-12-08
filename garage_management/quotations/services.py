@@ -80,10 +80,12 @@ def create_and_send_quotation(*, actor, order, kind=Quotation.KIND_BASE, items_d
 
 
 @transaction.atomic
-def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit_price=None):
+def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit_price=None, is_mandatory=None):
     """
     US-12: Thêm một dòng vào báo giá nháp.
     Lấy snapshot từ CatalogItem (mã, tên, loại, ĐVT, đơn giá).
+    is_mandatory: nếu được chỉ định (True/False) thì ưu tiên dùng giá trị này;
+                  nếu None thì fallback về item.is_mandatory.
     """
     from decimal import Decimal
     from catalog.models import CatalogItem
@@ -116,6 +118,9 @@ def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit
     if price < 0:
         raise BusinessError("Đơn giá không được âm.", code="INVALID_PRICE")
 
+    # Xác định trạng thái bắt buộc: ưu tiên giá trị chỉ định/đề xuất, fallback về item
+    mand = bool(is_mandatory) if is_mandatory is not None else item.is_mandatory
+
     line = QuotationLine.objects.create(
         quotation=quote,
         catalog_item=item,
@@ -125,7 +130,7 @@ def add_quotation_line(*, actor, quotation_id, catalog_item_id, quantity=1, unit
         unit_snapshot=item.unit,
         quantity=qty,
         unit_price=price,
-        is_mandatory=item.is_mandatory,
+        is_mandatory=mand,
     )
     return line
 
@@ -200,6 +205,7 @@ def add_multiple_quotation_lines(*, actor, quotation_id, items_data):
         cid = item_info.get("catalog_item_id")
         qty = item_info.get("quantity", 1)
         price = item_info.get("unit_price")
+        is_mand = item_info.get("is_mandatory")
         if cid:
             line = add_quotation_line(
                 actor=actor,
@@ -207,6 +213,7 @@ def add_multiple_quotation_lines(*, actor, quotation_id, items_data):
                 catalog_item_id=cid,
                 quantity=qty,
                 unit_price=price,
+                is_mandatory=is_mand,
             )
             created_lines.append(line)
     return created_lines

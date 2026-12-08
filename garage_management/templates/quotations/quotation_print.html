@@ -1,0 +1,141 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Báo giá #{{ quote.pk }} – Phiếu {{ quote.order.code }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        body { background: #f1f5f9; font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a; }
+        .print-sheet {
+            max-width: 210mm;
+            margin: 24px auto;
+            background: #ffffff;
+            padding: 32px 36px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+        }
+        .doc-header { border-bottom: 3px solid #0099CC; padding-bottom: 16px; margin-bottom: 20px; }
+        .price-col { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        @media print {
+            body { background: #ffffff; }
+            .no-print { display: none !important; }
+            .print-sheet { margin: 0; padding: 10mm; box-shadow: none; border-radius: 0; max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container no-print mt-3 text-center">
+        <a href="{% url 'quotations:quotation_detail' quote.pk %}" class="btn btn-outline-secondary me-2">
+            <i class="bi bi-arrow-left me-1"></i>Quay lại chi tiết báo giá
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-primary fw-bold px-4">
+            <i class="bi bi-printer-fill me-2"></i>In / Lưu thành PDF
+        </button>
+    </div>
+
+    <div class="print-sheet">
+        <div class="doc-header d-flex justify-content-between align-items-start">
+            <div>
+                <h4 class="fw-bold text-primary mb-1">TRUNG TÂM DỊCH VỤ Ô TÔ GARAMANAGER</h4>
+                <div class="small text-muted">Địa chỉ: Khu Công Nghệ Cao, TP. Hồ Chí Minh • Hotline: 1900 6868</div>
+                <div class="small text-muted">Email: cskh@garamanager.vn • Website: www.garamanager.vn</div>
+            </div>
+            <div class="text-end">
+                <h5 class="fw-bold mb-1 text-uppercase">BẢNG BÁO GIÁ SỬA CHỮA</h5>
+                <div class="small">Mã báo giá: <strong>#BG-{{ quote.pk }}</strong> ({{ quote.get_kind_display }})</div>
+                <div class="small">Mã phiếu SC: <strong>{{ quote.order.code }}</strong></div>
+                <div class="small text-muted">Ngày lập: {{ quote.created_at|date:"d/m/Y H:i" }}</div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4 small">
+            <div class="col-6">
+                <div class="p-3 bg-light rounded border h-100">
+                    <div class="fw-bold text-uppercase text-primary mb-2">Thông tin Khách hàng</div>
+                    <div>Họ và tên: <strong>{{ quote.order.customer.full_name }}</strong></div>
+                    <div>Số điện thoại: <strong>{{ quote.order.customer.phone }}</strong></div>
+                    <div>Địa chỉ: {{ quote.order.customer.address|default:"--" }}</div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="p-3 bg-light rounded border h-100">
+                    <div class="fw-bold text-uppercase text-primary mb-2">Thông tin Phương tiện</div>
+                    <div>Biển số xe: <strong>{{ quote.order.vehicle.plate_normalized }}</strong></div>
+                    <div>Dòng xe: <strong>{{ quote.order.vehicle.brand }} {{ quote.order.vehicle.model }} ({{ quote.order.vehicle.manufacture_year }})</strong></div>
+                    <div>Số ODO tiếp nhận: <strong>{{ quote.order.received_odometer|vnd }} km</strong></div>
+                </div>
+            </div>
+        </div>
+
+        {% if inspection_result %}
+        <div class="p-3 rounded border mb-4 small bg-info bg-opacity-10">
+            <div class="fw-bold text-dark mb-1">Chẩn đoán & Kết luận kỹ thuật:</div>
+            <div>- Triệu chứng: {{ inspection_result.symptoms }}</div>
+            <div>- Kết quả kiểm tra: <strong>{{ inspection_result.findings }}</strong></div>
+            <div>- Đề xuất xử lý: {{ inspection_result.recommendations }}</div>
+        </div>
+        {% endif %}
+
+        <table class="table table-bordered align-middle small mb-4">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 40px;" class="text-center">#</th>
+                    <th style="width: 110px;">Mã hạng mục</th>
+                    <th>Tên dịch vụ / Phụ tùng</th>
+                    <th style="width: 90px;" class="text-center">Phân loại</th>
+                    <th style="width: 70px;" class="text-center">ĐVT</th>
+                    <th style="width: 70px;" class="text-center">SL</th>
+                    <th style="width: 125px;" class="text-end">Đơn giá</th>
+                    <th style="width: 135px;" class="text-end">Thành tiền</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in lines %}
+                <tr class="{% if quote.status == 'ACCEPTED' and not line.is_accepted %}text-muted text-decoration-line-through{% endif %}">
+                    <td class="text-center">{{ forloop.counter }}</td>
+                    <td><code>{{ line.code_snapshot }}</code></td>
+                    <td>
+                        <strong>{{ line.name_snapshot }}</strong>
+                        {% if line.is_mandatory %}
+                        <span class="badge bg-danger-subtle text-danger border ms-1">Bắt buộc</span>
+                        {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary border ms-1">Tùy chọn</span>
+                        {% endif %}
+                        {% if quote.status == 'ACCEPTED' and not line.is_accepted %}
+                        <span class="badge bg-secondary ms-1">Khách tạm hoãn</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">{{ line.kind_snapshot }}</td>
+                    <td class="text-center">{{ line.unit_snapshot }}</td>
+                    <td class="text-center fw-bold">{{ line.quantity }}</td>
+                    <td class="text-end price-col">{{ line.unit_price|vnd }} ₫</td>
+                    <td class="text-end fw-bold price-col">{{ line.line_total|vnd }} ₫</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="7" class="text-end fw-bold">TỔNG CỘNG BÁO GIÁ:</td>
+                    <td class="text-end fw-bold text-primary fs-6 price-col">{{ quote.total|vnd }} ₫</td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <div class="row mt-5 pt-2 text-center small">
+            <div class="col-6">
+                <div class="fw-bold text-uppercase">Người lập báo giá</div>
+                <div class="text-muted fst-italic mb-5">(Ký và ghi rõ họ tên)</div>
+                <div class="fw-bold mt-4">{{ quote.created_by.full_name }}</div>
+            </div>
+            <div class="col-6">
+                <div class="fw-bold text-uppercase">Xác nhận của Khách hàng</div>
+                <div class="text-muted fst-italic mb-5">(Ký và ghi rõ họ tên)</div>
+                <div class="fw-bold mt-4">{{ quote.confirmed_person|default:quote.order.customer.full_name }}</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+

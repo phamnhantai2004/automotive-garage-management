@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h1 class="h3 fw-bold mb-1">Tổng quan gara 📊</h1>
+        <h1 class="h3 fw-bold mb-1">Tổng quan gara</h1>
         <p class="text-muted mb-0">Quản lý toàn bộ hoạt động gara và doanh thu</p>
     </div>
     <div class="d-flex gap-2">
@@ -55,7 +55,8 @@
 <!-- Quick Links -->
 <div class="row g-4 mb-4">
     <div class="col-md-6 col-lg-3">
-        <a href="{% url 'appointments:appointment_manage' %}" class="card text-decoration-none h-100 shadow-sm border-0" style="cursor:pointer;">
+        <a href="{% url 'appointments:appointment_manage' %}" class="card text-decoration-none h-100 shadow-sm border-0"
+            style="cursor:pointer;">
             <div class="card-body text-center p-4">
                 <i class="bi bi-calendar2-week fs-1 text-primary mb-3 d-block"></i>
                 <h6 class="fw-bold">Lịch hẹn</h6>
@@ -95,8 +96,10 @@
 <!-- Bảng Lịch hẹn mới nhất -->
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-light d-flex justify-content-between align-items-center">
-        <span class="fw-semibold"><i class="bi bi-calendar2-week me-2 text-primary"></i>Lịch hẹn khách hàng mới nhất</span>
-        <a href="{% url 'appointments:appointment_manage' %}" class="btn btn-sm btn-outline-primary">Quản lý lịch hẹn</a>
+        <span class="fw-semibold"><i class="bi bi-calendar2-week me-2 text-primary"></i>Lịch hẹn khách hàng mới
+            nhất</span>
+        <a href="{% url 'appointments:appointment_manage' %}" class="btn btn-sm btn-outline-primary">Quản lý lịch
+            hẹn</a>
     </div>
     <div class="card-body p-0">
         {% if recent_appointments %}
@@ -127,18 +130,22 @@
                         <td><span class="status-chip status-{{ a.status|lower }}">{{ a.get_status_display }}</span></td>
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
-                                <a href="{% url 'appointments:appointment_detail' a.pk %}" class="btn btn-sm btn-outline-primary" title="Xem chi tiết">
+                                <a href="{% url 'appointments:appointment_detail' a.pk %}"
+                                    class="btn btn-sm btn-outline-primary" title="Xem chi tiết">
                                     <i class="bi bi-eye"></i>
                                 </a>
                                 {% if a.status == 'PENDING' %}
-                                <form method="post" action="{% url 'appointments:appointment_confirm' a.pk %}" style="display:inline;">
+                                <form method="post" action="{% url 'appointments:appointment_confirm' a.pk %}"
+                                    style="display:inline;">
                                     {% csrf_token %}
-                                    <button class="btn btn-sm btn-success" data-confirm="Xác nhận lịch hẹn #{{ a.pk }} này?" title="Xác nhận lịch">
+                                    <button class="btn btn-sm btn-success"
+                                        data-confirm="Xác nhận lịch hẹn #{{ a.pk }} này?" title="Xác nhận lịch">
                                         <i class="bi bi-check-lg me-1"></i>Duyệt lịch
                                     </button>
                                 </form>
                                 {% elif a.status == 'CONFIRMED' %}
-                                <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ a.pk }}" class="btn btn-sm btn-primary" title="Tiếp nhận xe vào xưởng">
+                                <a href="{% url 'workshop:receive_vehicle' %}?appointment_id={{ a.pk }}"
+                                    class="btn btn-sm btn-primary" title="Tiếp nhận xe vào xưởng">
                                     <i class="bi bi-car-front me-1"></i>Tiếp nhận xe
                                 </a>
                                 {% endif %}

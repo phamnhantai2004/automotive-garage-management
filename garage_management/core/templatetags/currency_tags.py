@@ -1,12 +1,19 @@
 """
-core/templatetags/currency_tags.py – Bộ lọc định dạng tiền tệ VND (dấu chấm phân cách hàng nghìn)
-giúp hiển thị giá tiền dễ nhìn, rõ ràng trên toàn hệ thống.
+core/templatetags/currency_tags.py – Bộ lọc định dạng tiền tệ VND và tiện ích template.
 """
 
 from decimal import Decimal, InvalidOperation
 from django import template
 
 register = template.Library()
+
+
+@register.filter(name="get_item")
+def get_item(dictionary, key):
+    """Truy cập dict trong template: {{ my_dict|get_item:key }}"""
+    if not dictionary:
+        return None
+    return dictionary.get(key) or dictionary.get(str(key)) or dictionary.get(int(key) if str(key).isdigit() else key)
 
 
 @register.filter(name="vnd")

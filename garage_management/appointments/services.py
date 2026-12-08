@@ -3,6 +3,8 @@ appointments/services.py – Business logic cho lịch hẹn.
 Thứ tự khóa: Vehicle → AppointmentSlot → Appointment.
 """
 
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -10,6 +12,48 @@ from audit.services import log_event
 from garage_management.api_utils import BusinessError
 
 from .models import Appointment, AppointmentSlot
+
+DEFAULT_SLOT_HOURS = (8, 9, 10, 11, 13, 14, 15, 16)
+
+
+def ensure_upcoming_slots(days=7, default_capacity=3):
+    """
+    Đảm bảo hệ thống luôn có sẵn khung giờ tiếp nhận cho `days` ngày tới
+    (Sáng: 08:00–12:00, Chiều: 13:00–17:00, mỗi khung 1 giờ).
+    Idempotent và an toàn khi nhiều request gọi đồng thời.
+    """
+    now_local = timezone.localtime(timezone.now())
+    last_target_date = (now_local + timedelta(days=days - 1)).date()
+
+    # Nếu đã có khung giờ mở cho ngày cuối trong cửa sổ thì bỏ qua nhanh
+    if AppointmentSlot.objects.filter(
+        start_at__date__gte=last_target_date,
+        start_at__gt=now_local,
+    ).exists():
+        return 0
+
+    existing_starts = set(
+        AppointmentSlot.objects.filter(start_at__gt=now_local).values_list("start_at", flat=True)
+    )
+    to_create = []
+    for day_offset in range(days):
+        base_day = now_local + timedelta(days=day_offset)
+        for hour in DEFAULT_SLOT_HOURS:
+            start_dt = base_day.replace(hour=hour, minute=0, second=0, microsecond=0)
+            if start_dt <= now_local or start_dt in existing_starts:
+                continue
+            to_create.append(
+                AppointmentSlot(
+                    start_at=start_dt,
+                    end_at=start_dt + timedelta(hours=1),
+                    capacity=default_capacity,
+                    is_open=True,
+                )
+            )
+
+    if to_create:
+        AppointmentSlot.objects.bulk_create(to_create, ignore_conflicts=True)
+    return len(to_create)
 
 
 @transaction.atomic

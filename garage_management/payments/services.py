@@ -1,8 +1,9 @@
 """
-payments/services.py – Business logic cho thanh toán và bàn giao.
-Khóa: RepairOrder trước khi tính số dư; Payment bất biến.
+payments/services.py – Business logic cho thanh toán, đặt cọc, xác nhận/hoàn cọc và bàn giao.
+Khóa: RepairOrder trước khi tính số dư; chỉ tính khoản thu CONFIRMED vào doanh thu & công nợ.
 """
 
+from datetime import timedelta
 from decimal import Decimal
 import uuid
 
@@ -67,16 +68,31 @@ def calc_suggested_deposit(invoice_total, percent=30):
 
 
 def _calc_total_paid(order):
-    """Tổng đã thu (bao gồm cả tiền đặt cọc trước và thanh toán)."""
-    result = order.payments.aggregate(total=Sum("amount"))["total"]
+    """Tổng đã thu thực tế (chỉ tính các khoản thu đã được CONFIRMED)."""
+    result = (
+        order.payments
+        .filter(status=Payment.STATUS_CONFIRMED)
+        .aggregate(total=Sum("amount"))["total"]
+    )
+    return result or Decimal(0)
+
+
+def _calc_pending_deposit(order):
+    """Tổng tiền cọc đang chờ quản lý đối soát / xác nhận (PENDING)."""
+    result = (
+        order.payments
+        .filter(status=Payment.STATUS_PENDING, payment_type=Payment.TYPE_DEPOSIT)
+        .aggregate(total=Sum("amount"))["total"]
+    )
     return result or Decimal(0)
 
 
 @transaction.atomic
-def record_customer_deposit(*, actor, order, amount=None, request_key=None, note=""):
+def record_customer_deposit(*, actor, order, amount=None, request_key=None, note="", auto_confirm=False):
     """
-    Khách hàng đặt cọc trước (~30% tổng hóa đơn) bằng phương thức Chuyển khoản
-    và gửi thông báo về cho Quản lý.
+    Khách hàng đặt cọc trước (~30% tổng hóa đơn) bằng phương thức Chuyển khoản:
+    - Nếu do khách hàng gửi: tạo ở trạng thái PENDING (Chờ quản lý xác nhận) và gửi thông báo cho Quản lý.
+    - Nếu do quản lý ghi nhận trực tiếp hoặc auto_confirm=True: tạo ở trạng thái CONFIRMED.
     """
     is_owner_customer = (
         actor.role == "customer"
@@ -122,10 +138,11 @@ def record_customer_deposit(*, actor, order, amount=None, request_key=None, note
         )
 
     total_paid = _calc_total_paid(order)
-    remaining = invoice_total - total_paid
+    pending_deposit = _calc_pending_deposit(order)
+    remaining = invoice_total - total_paid - pending_deposit
     if remaining <= 0:
         raise BusinessError(
-            "Phiếu sửa chữa này đã được thanh toán đủ, không cần đặt cọc thêm.",
+            "Phiếu sửa chữa này đã được thanh toán đủ hoặc đang có khoản cọc chờ xác nhận.",
             code="ALREADY_PAID",
         )
 
@@ -149,6 +166,11 @@ def record_customer_deposit(*, actor, order, amount=None, request_key=None, note
     if not clean_note:
         clean_note = f"Khách chuyển khoản cọc trước (~30%) phiếu {order.code} - Xe {order.vehicle.plate_normalized}"
 
+    is_confirmed_immediately = is_manager_or_admin or auto_confirm
+    initial_status = Payment.STATUS_CONFIRMED if is_confirmed_immediately else Payment.STATUS_PENDING
+    confirmed_by = actor if is_confirmed_immediately else None
+    confirmed_at = timezone.now() if is_confirmed_immediately else None
+
     fingerprint = Payment.compute_fingerprint(order.pk, amount, method)
 
     try:
@@ -157,10 +179,13 @@ def record_customer_deposit(*, actor, order, amount=None, request_key=None, note
             amount=amount,
             method=method,
             payment_type=Payment.TYPE_DEPOSIT,
+            status=initial_status,
             note=clean_note,
             request_key=request_key,
             payload_fingerprint=fingerprint,
             received_by=actor,
+            confirmed_by=confirmed_by,
+            confirmed_at=confirmed_at,
         )
     except IntegrityError:
         existing = Payment.objects.get(request_key=request_key)
@@ -176,26 +201,163 @@ def record_customer_deposit(*, actor, order, amount=None, request_key=None, note
             "amount": str(amount),
             "method": method,
             "payment_type": Payment.TYPE_DEPOSIT,
+            "status": initial_status,
             "payment_id": payment.pk,
             "note": clean_note,
         },
     )
 
-    # Tính tỷ lệ % thực tế để hiển thị trong thông báo cho quản lý
     pct = round((amount / invoice_total) * Decimal("100"))
     notify_managers(
         title=f"Khách đã cọc trước {amount:,.0f} ₫ ({pct}%) – Phiếu {order.code}",
         message=(
             f"Khách hàng {order.customer.full_name} (xe {order.vehicle.plate_normalized}) "
             f"vừa chuyển khoản đặt cọc {amount:,.0f} ₫ (~{pct}% tổng hóa đơn {invoice_total:,.0f} ₫). "
-            f"Nội dung: {clean_note}"
+            f"Nội dung: {clean_note}. Vui lòng kiểm tra và xác nhận khoản cọc."
         ),
         link=reverse("workshop:order_detail", args=[order.pk]),
         icon="bi-cash-coin",
-        color="success",
+        color="warning" if initial_status == Payment.STATUS_PENDING else "success",
+        send_email=True,
     )
 
     return payment
+
+
+@transaction.atomic
+def confirm_deposit(*, actor, payment_id, decision="CONFIRMED", note=""):
+    """
+    Quản lý xác nhận (CONFIRMED) hoặc từ chối (REJECTED) khoản tiền đặt cọc chuyển khoản của khách.
+    Sau khi CONFIRMED, khoản cọc mới chính thức được cộng vào _calc_total_paid và doanh thu.
+    """
+    if actor.role != "manager" and not getattr(actor, "is_superuser", False):
+        raise BusinessError("Chỉ quản lý mới có quyền xác nhận tiền đặt cọc.", code="FORBIDDEN", status=403)
+
+    if decision not in (Payment.STATUS_CONFIRMED, Payment.STATUS_REJECTED):
+        raise BusinessError("Quyết định xác nhận cọc không hợp lệ.", code="INVALID_DECISION")
+
+    try:
+        payment = Payment.objects.select_for_update().select_related("order__customer__user", "order__vehicle").get(pk=payment_id)
+    except Payment.DoesNotExist:
+        raise BusinessError("Không tìm thấy giao dịch đặt cọc.", code="NOT_FOUND", status=404)
+
+    order = RepairOrder.objects.select_for_update().get(pk=payment.order_id)
+
+    if payment.payment_type != Payment.TYPE_DEPOSIT:
+        raise BusinessError("Giao dịch này không phải là khoản đặt cọc.", code="INVALID_TYPE")
+
+    if payment.status != Payment.STATUS_PENDING:
+        raise BusinessError(
+            f"Khoản đặt cọc này đã ở trạng thái '{payment.get_status_display()}', không thể xử lý lại.",
+            code="ALREADY_PROCESSED",
+        )
+
+    now = timezone.now()
+    clean_note = (note or "").strip()
+
+    if decision == Payment.STATUS_CONFIRMED:
+        invoice_total = _calc_invoice_total(order)
+        total_paid = _calc_total_paid(order)
+        remaining = invoice_total - total_paid
+        if payment.amount > remaining:
+            raise BusinessError(
+                f"Số tiền cọc ({payment.amount:,.0f} VND) vượt quá số dư còn thiếu ({remaining:,.0f} VND).",
+                code="AMOUNT_EXCEEDS_REMAINING",
+            )
+        payment.status = Payment.STATUS_CONFIRMED
+        payment.confirmed_by = actor
+        payment.confirmed_at = now
+        if clean_note:
+            payment.note = f"{payment.note} | QL xác nhận: {clean_note}".strip(" |")
+        payment.save(update_fields=["status", "confirmed_by", "confirmed_at", "note"])
+
+        log_event(
+            actor=actor,
+            action="DEPOSIT_CONFIRMED",
+            order=order,
+            details={"payment_id": payment.pk, "amount": str(payment.amount), "note": clean_note},
+        )
+
+        if order.customer and order.customer.user:
+            notify_user(
+                recipient=order.customer.user,
+                title=f"Đã xác nhận tiền đặt cọc {payment.amount:,.0f} ₫ – Phiếu {order.code}",
+                message=(
+                    f"Gara đã nhận và xác nhận khoản chuyển khoản đặt cọc {payment.amount:,.0f} ₫ "
+                    f"cho xe {order.vehicle.plate_normalized} (Phiếu {order.code})."
+                ),
+                link=reverse("workshop:order_detail", args=[order.pk]),
+                icon="bi-patch-check-fill",
+                color="success",
+                send_email=True,
+            )
+    else:
+        payment.status = Payment.STATUS_REJECTED
+        payment.confirmed_by = actor
+        payment.confirmed_at = now
+        if clean_note:
+            payment.note = f"{payment.note} | Lý do từ chối: {clean_note}".strip(" |")
+        payment.save(update_fields=["status", "confirmed_by", "confirmed_at", "note"])
+
+        log_event(
+            actor=actor,
+            action="DEPOSIT_REJECTED",
+            order=order,
+            details={"payment_id": payment.pk, "amount": str(payment.amount), "reason": clean_note},
+        )
+
+        if order.customer and order.customer.user:
+            notify_user(
+                recipient=order.customer.user,
+                title=f"Chưa xác nhận được khoản cọc – Phiếu {order.code}",
+                message=(
+                    f"Yêu cầu đặt cọc {payment.amount:,.0f} ₫ cho xe {order.vehicle.plate_normalized} "
+                    f"chưa được xác nhận. {clean_note or 'Vui lòng kiểm tra lại giao dịch hoặc liên hệ gara.'}"
+                ),
+                link=reverse("workshop:order_detail", args=[order.pk]),
+                icon="bi-exclamation-triangle-fill",
+                color="danger",
+                send_email=True,
+            )
+
+    return payment
+
+
+@transaction.atomic
+def refund_order_deposits(*, actor, order, reason=""):
+    """
+    Xử lý hoàn cọc (REFUNDED) cho toàn bộ các khoản đặt cọc của phiếu khi hủy phiếu trước sửa chữa.
+    Trả về tổng số tiền cọc đã được đánh dấu hoàn trả.
+    """
+    now = timezone.now()
+    refunded_total = Decimal(0)
+
+    deposits = order.payments.select_for_update().filter(
+        payment_type=Payment.TYPE_DEPOSIT,
+        status__in=[Payment.STATUS_CONFIRMED, Payment.STATUS_PENDING],
+    )
+
+    for dep in deposits:
+        if dep.status == Payment.STATUS_CONFIRMED:
+            dep.status = Payment.STATUS_REFUNDED
+            refunded_total += dep.amount
+            dep.note = f"{dep.note} | Đã hoàn cọc khi hủy phiếu: {reason}".strip(" |")
+        else:
+            dep.status = Payment.STATUS_REJECTED
+            dep.note = f"{dep.note} | Hủy yêu cầu cọc do hủy phiếu: {reason}".strip(" |")
+        dep.confirmed_by = actor
+        dep.confirmed_at = now
+        dep.save(update_fields=["status", "note", "confirmed_by", "confirmed_at"])
+
+    if refunded_total > 0:
+        log_event(
+            actor=actor,
+            action="DEPOSIT_REFUNDED",
+            order=order,
+            details={"refunded_amount": str(refunded_total), "reason": reason},
+        )
+
+    return refunded_total
 
 
 @transaction.atomic
@@ -216,7 +378,6 @@ def record_payment(*, actor, order, amount, method, request_key):
     # Kiểm tra request_key đã tồn tại (idempotency)
     existing = Payment.objects.filter(request_key=request_key).first()
     if existing:
-        # Retry: trả kết quả cũ nếu cùng phiếu
         if existing.order_id == order.pk:
             return existing
         raise BusinessError(
@@ -248,12 +409,15 @@ def record_payment(*, actor, order, amount, method, request_key):
             order=order,
             amount=amount,
             method=method,
+            payment_type=Payment.TYPE_SETTLEMENT,
+            status=Payment.STATUS_CONFIRMED,
             request_key=request_key,
             payload_fingerprint=fingerprint,
             received_by=actor,
+            confirmed_by=actor,
+            confirmed_at=timezone.now(),
         )
     except IntegrityError:
-        # Race condition trên request_key
         existing = Payment.objects.get(request_key=request_key)
         if existing.order_id == order.pk:
             return existing
@@ -275,12 +439,13 @@ def handover_vehicle(*, actor, order, recipient_name, notes=""):
     US-20: Bàn giao xe.
     - Yêu cầu READY, nợ 0, kiểm tra PASS.
     - Tạo Handover duy nhất.
+    - Tự động cập nhật lịch nhắc bảo dưỡng định kỳ (+5.000 km hoặc +6 tháng) cho xe và gửi thông báo/Email.
     """
     if actor.role != "manager":
         raise BusinessError("Chỉ quản lý bàn giao xe.", code="FORBIDDEN", status=403)
 
     # Khóa order
-    order = RepairOrder.objects.select_for_update().get(pk=order.pk)
+    order = RepairOrder.objects.select_for_update().select_related("vehicle", "customer__user").get(pk=order.pk)
 
     if order.status != RepairOrder.STATUS_READY:
         raise BusinessError("Phiếu phải ở trạng thái Sẵn sàng để bàn giao.", code="INVALID_STATUS")
@@ -308,12 +473,51 @@ def handover_vehicle(*, actor, order, recipient_name, notes=""):
     order.status = RepairOrder.STATUS_DELIVERED
     order.save(update_fields=["status", "updated_at"])
 
+    # Cập nhật lịch bảo dưỡng định kỳ kế tiếp cho xe (+5.000 km và +6 tháng)
+    vehicle = order.vehicle
+    next_odo = (order.received_odometer or 0) + 5000
+    next_date = (timezone.now() + timedelta(days=180)).date()
+    if hasattr(vehicle, "last_service_odometer"):
+        vehicle.last_service_odometer = order.received_odometer or 0
+        vehicle.next_service_odometer = next_odo
+        vehicle.next_service_date = next_date
+        vehicle.save(update_fields=["last_service_odometer", "next_service_odometer", "next_service_date"])
+
     log_event(
         actor=actor,
         action="VEHICLE_DELIVERED",
         order=order,
         after_state=RepairOrder.STATUS_DELIVERED,
-        details={"recipient": recipient_name},
+        details={
+            "recipient": recipient_name,
+            "next_service_odometer": next_odo,
+            "next_service_date": str(next_date),
+        },
     )
+
+    if order.customer and order.customer.user:
+        pdf_attachments = []
+        try:
+            from .pdf_invoice import generate_invoice_pdf
+            pdf_filename, pdf_bytes = generate_invoice_pdf(order, handover=handover)
+            pdf_attachments.append((pdf_filename, pdf_bytes, "application/pdf"))
+        except Exception:
+            pdf_attachments = []
+
+        notify_user(
+            recipient=order.customer.user,
+            title=f"Hóa đơn dịch vụ & Bàn giao xe {vehicle.plate_normalized} – Phiếu {order.code}",
+            message=(
+                f"Xe {vehicle.plate_normalized} (Phiếu {order.code}) đã được bàn giao cho {recipient_name}.\n"
+                f"Tổng hóa đơn đã quyết toán: {total_paid:,.0f} đ.\n"
+                f"Mốc bảo dưỡng định kỳ tiếp theo: tại {next_odo:,} km hoặc ngày {next_date.strftime('%d/%m/%Y')}.\n"
+                f"Hóa đơn dịch vụ chi tiết (PDF) được đính kèm trong email này."
+            ),
+            link=reverse("workshop:order_detail", args=[order.pk]),
+            icon="bi-car-front-fill",
+            color="success",
+            send_email=True,
+            attachments=pdf_attachments,
+        )
 
     return handover

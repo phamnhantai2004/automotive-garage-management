@@ -3,33 +3,66 @@
 
 {% block content %}
 <!-- Hero Section -->
-<section class="hero-section mb-5 p-5" style="position:relative;overflow:hidden;">
+<section class="hero-section mb-5 p-4 p-lg-5" style="position:relative;overflow:hidden;">
     <div class="position-relative" style="z-index:1;">
-        <div class="row align-items-center">
-            <div class="col-lg-7">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-6">
                 <div class="mb-3">
-                    <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-semibold">
-                        <i class="bi bi-stars me-1"></i> Hệ thống quản lý chuyên nghiệp
+                    <span class="badge hero-badge-white px-3 py-2 rounded-pill fw-semibold">
+                        Hệ thống quản lý chuyên nghiệp
                     </span>
                 </div>
-                <h1 class="display-4 fw-bold mb-3" style="line-height:1.1;">
+                <h1 class="display-4 fw-bold mb-3 hero-title-blue" style="line-height:1.15;">
                     Quản lý Gara<br>
-                    <span style="background:linear-gradient(90deg,#f5a623,#e94560);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Thông Minh & Hiệu Quả</span>
+                    <span class="hero-title-gradient">Thông Minh &amp; Hiệu Quả</span>
                 </h1>
-                <p class="lead mb-4" style="opacity:0.85; max-width:500px;">
-                    Hệ thống tích hợp đặt lịch, tiếp nhận, sửa chữa, báo giá và thanh toán – tất cả trên một nền tảng duy nhất.
+                <p class="lead mb-4 text-secondary" style="max-width:500px;">
+                    Hệ thống tích hợp đặt lịch, tiếp nhận, sửa chữa, báo giá và thanh toán – tất cả trên một nền tảng
+                    duy nhất.
                 </p>
                 <div class="d-flex gap-3 flex-wrap">
-                    <a href="{% url 'accounts:register' %}" class="btn btn-warning btn-lg px-4 fw-bold">
+                    <a href="{% url 'accounts:register' %}" class="btn hero-btn-white btn-lg px-4 fw-bold">
                         <i class="bi bi-person-plus me-2"></i>Đăng ký ngay
                     </a>
-                    <a href="{% url 'accounts:login' %}" class="btn btn-outline-light btn-lg px-4">
+                    <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-lg px-4 fw-semibold">
                         <i class="bi bi-box-arrow-in-right me-2"></i>Đăng nhập
                     </a>
                 </div>
             </div>
-            <div class="col-lg-5 text-center d-none d-lg-block">
-                <i class="bi bi-car-front-fill" style="font-size:9rem;opacity:0.15;"></i>
+            <div class="col-lg-6">
+                <div id="heroBannerCarousel" class="carousel slide carousel-fade hero-banner-carousel"
+                    data-bs-ride="carousel" data-bs-interval="3000" data-bs-pause="false">
+                    <div class="carousel-indicators">
+                        <button type="button" data-bs-target="#heroBannerCarousel" data-bs-slide-to="0" class="active"
+                            aria-current="true" aria-label="Banner 1"></button>
+                        <button type="button" data-bs-target="#heroBannerCarousel" data-bs-slide-to="1"
+                            aria-label="Banner 2"></button>
+                        <button type="button" data-bs-target="#heroBannerCarousel" data-bs-slide-to="2"
+                            aria-label="Banner 3"></button>
+                    </div>
+                    <div class="carousel-inner">
+                        <div class="carousel-item active">
+                            <img src="{{ MEDIA_URL }}banner1.jpg" class="d-block w-100 hero-banner-img"
+                                alt="Kiểm tra và chẩn đoán động cơ chuyên nghiệp">
+                        </div>
+                        <div class="carousel-item">
+                            <img src="{{ MEDIA_URL }}banner2.jpg" class="d-block w-100 hero-banner-img"
+                                alt="Bảo dưỡng và sửa chữa gầm xe hiện đại">
+                        </div>
+                        <div class="carousel-item">
+                            <img src="{{ MEDIA_URL }}banner3.jpg" class="d-block w-100 hero-banner-img"
+                                alt="Thay dầu và chăm sóc xe định kỳ">
+                        </div>
+                    </div>
+                    <button class="carousel-control-prev" type="button" data-bs-target="#heroBannerCarousel"
+                        data-bs-slide="prev" aria-label="Trước">
+                        <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                    </button>
+                    <button class="carousel-control-next" type="button" data-bs-target="#heroBannerCarousel"
+                        data-bs-slide="next" aria-label="Tiếp">
+                        <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -41,7 +74,8 @@
     <div class="col-md-4">
         <div class="card h-100 text-center p-4">
             <div class="mb-3">
-                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3" style="background:{{ color }}20; font-size:2rem; color:{{ color }};">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3"
+                    style="background:{{ color }}20; font-size:2rem; color:{{ color }};">
                     <i class="bi bi-{{ icon }}"></i>
                 </div>
             </div>
@@ -53,7 +87,8 @@
     <div class="col-md-4">
         <div class="card h-100 text-center p-4">
             <div class="mb-3">
-                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3" style="background:#0f346020; font-size:2rem; color:#0f3460;">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3"
+                    style="background:#0f346020; font-size:2rem; color:#0f3460;">
                     <i class="bi bi-calendar-check"></i>
                 </div>
             </div>
@@ -64,7 +99,8 @@
     <div class="col-md-4">
         <div class="card h-100 text-center p-4">
             <div class="mb-3">
-                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3" style="background:#00b89420; font-size:2rem; color:#00b894;">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3"
+                    style="background:#00b89420; font-size:2rem; color:#00b894;">
                     <i class="bi bi-clipboard2-check"></i>
                 </div>
             </div>
@@ -75,7 +111,8 @@
     <div class="col-md-4">
         <div class="card h-100 text-center p-4">
             <div class="mb-3">
-                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3" style="background:#e9456020; font-size:2rem; color:#e94560;">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 p-3"
+                    style="background:#e9456020; font-size:2rem; color:#e94560;">
                     <i class="bi bi-shield-check"></i>
                 </div>
             </div>

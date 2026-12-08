@@ -268,7 +268,7 @@
                                     <span class="fw-bold fs-5 text-dark">
                                         {{ s.start_at|date:"H:i" }} – {{ s.end_at|date:"H:i" }}
                                     </span>
-                                    {% if s.start_at.hour < 12 %}
+                                    {% if s.start_at|date:"H" < "12" %}
                                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
                                         <i class="bi bi-sun me-1"></i>Sáng
                                     </span>

@@ -22,9 +22,6 @@
         <li class="nav-item">
           <a class="nav-link" href="{% url 'appointments:appointment_list' %}"><i class="bi bi-calendar-check me-1"></i>Lịch hẹn</a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link" href="{% url 'catalog:catalog_list' %}"><i class="bi bi-grid me-1"></i>Dịch vụ & Phụ tùng</a>
-        </li>
 
         {% elif user.role == 'technician' %}
         <li class="nav-item">
@@ -192,7 +189,7 @@
           <a class="nav-link" href="{% url 'accounts:login' %}"><i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập</a>
         </li>
         <li class="nav-item">
-          <a class="btn btn-warning btn-sm fw-semibold" href="{% url 'accounts:register' %}">Đăng ký</a>
+          <a class="btn btn-nav-register btn-sm fw-semibold px-3" href="{% url 'accounts:register' %}">Đăng ký</a>
         </li>
       </ul>
       {% endif %}

@@ -55,6 +55,15 @@ class Vehicle(models.Model):
     model = models.CharField("Dòng xe", max_length=100)
     manufacture_year = models.PositiveSmallIntegerField("Năm sản xuất")
     is_active = models.BooleanField("Đang hoạt động", default=True)
+    last_service_odometer = models.PositiveIntegerField(
+        "Số km bảo dưỡng gần nhất", default=0,
+    )
+    next_service_odometer = models.PositiveIntegerField(
+        "Mốc km bảo dưỡng định kỳ tiếp theo", default=0,
+    )
+    next_service_date = models.DateField(
+        "Ngày hẹn bảo dưỡng định kỳ tiếp theo", null=True, blank=True,
+    )
 
     class Meta:
         db_table = "vehicle"
@@ -83,3 +92,14 @@ class Vehicle(models.Model):
     def is_in_workshop(self):
         """True nếu xe hiện đang sửa chữa/tiếp nhận tại gara (chưa bàn giao hoặc hủy)."""
         return self.active_repair_order is not None
+
+    @property
+    def is_maintenance_due(self):
+        """True nếu xe đã đến hoặc sắp đến (trong vòng 14 ngày) kỳ bảo dưỡng định kỳ."""
+        from datetime import timedelta
+        from django.utils import timezone
+        if not self.next_service_date:
+            return False
+        today = timezone.now().date()
+        return self.next_service_date <= today + timedelta(days=14)
+

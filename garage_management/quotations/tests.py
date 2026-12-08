@@ -270,3 +270,170 @@ class QuotationTests(TestCase):
         self.assertEqual(quote.status, Quotation.STATUS_PENDING)
         self.assertIsNotNone(quote.sent_at)
 
+    def test_add_quotation_line_with_is_mandatory_flag(self):
+        """is_mandatory được ghi đúng vào QuotationLine theo giá trị truyền vào, không phụ thuộc catalog."""
+        quote = create_quotation(actor=self.manager, order=self.order, kind=Quotation.KIND_BASE)
+
+        # Hạng mục catalog KHÔNG bắt buộc (is_mandatory=False)
+        self.labor_item.is_mandatory = False
+        self.labor_item.save(update_fields=["is_mandatory"])
+
+        # Nhưng KTV xác nhận đây là lỗi bắt buộc sửa → truyền is_mandatory=True
+        line_mandatory = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.labor_item.pk,
+            quantity=1,
+            is_mandatory=True,
+        )
+        self.assertTrue(line_mandatory.is_mandatory,
+                        "Line phải là Bắt buộc theo giá trị KTV xác nhận, không phụ thuộc catalog")
+
+        # Hạng mục catalog BẮT BUỘC (is_mandatory=True) nhưng KTV quyết định là Tự chọn
+        self.part_item.is_mandatory = True
+        self.part_item.save(update_fields=["is_mandatory"])
+
+        line_optional = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.part_item.pk,
+            quantity=1,
+            is_mandatory=False,
+        )
+        self.assertFalse(line_optional.is_mandatory,
+                         "Line phải là Tự chọn theo giá trị KTV quyết định, dù catalog là bắt buộc")
+
+    def test_proposed_items_populate_quotation_with_mandatory_flags(self):
+        """
+        Mô phỏng quotation_create_view dùng add_multiple_quotation_lines với is_mandatory từ proposed_dict:
+        – Items có is_mandatory=True → QuotationLine.is_mandatory = True
+        – Items có is_mandatory=False → QuotationLine.is_mandatory = False
+        """
+        from quotations.services import add_multiple_quotation_lines
+        quote = create_quotation(actor=self.manager, order=self.order, kind=Quotation.KIND_BASE)
+
+        # Mô phỏng items_data được xây dựng bởi quotation_create_view
+        items_data = [
+            {
+                "catalog_item_id": self.labor_item.pk,
+                "quantity": 1,
+                "is_mandatory": True,    # KTV xác nhận bắt buộc qua inspection
+            },
+            {
+                "catalog_item_id": self.part_item.pk,
+                "quantity": 2,
+                "is_mandatory": False,   # Không có trong đề xuất → tự chọn
+            },
+        ]
+
+        lines = add_multiple_quotation_lines(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            items_data=items_data,
+        )
+
+        self.assertEqual(len(lines), 2)
+        mandatory_lines = [l for l in lines if l.is_mandatory]
+        optional_lines  = [l for l in lines if not l.is_mandatory]
+        self.assertEqual(len(mandatory_lines), 1)
+        self.assertEqual(len(optional_lines), 1)
+        self.assertEqual(mandatory_lines[0].catalog_item_id, self.labor_item.pk)
+        self.assertEqual(optional_lines[0].catalog_item_id, self.part_item.pk)
+
+    def test_mandatory_lines_always_accepted_in_decide_quotation(self):
+        """Dòng is_mandatory=True luôn được chấp thuận dù khách không tick, dòng optional theo lựa chọn."""
+        quote = create_quotation(actor=self.manager, order=self.order, kind=Quotation.KIND_BASE)
+        # Dòng bắt buộc
+        line_mand = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.labor_item.pk,
+            quantity=1,
+            is_mandatory=True,
+        )
+        # Dòng tự chọn
+        line_opt = add_quotation_line(
+            actor=self.manager,
+            quotation_id=quote.pk,
+            catalog_item_id=self.part_item.pk,
+            quantity=1,
+            is_mandatory=False,
+        )
+        send_quotation(actor=self.manager, quotation_id=quote.pk)
+
+        # Khách CHỈ gửi accepted_lines cho line_opt; không gửi line_mand
+        # → nhưng line_mand vẫn phải được chấp thuận vì is_mandatory=True
+        decide_quotation(
+            actor=self.cust_user,
+            quotation_id=quote.pk,
+            decision="ACCEPTED",
+            accepted_line_ids=[line_opt.pk],  # Chỉ chọn optional
+        )
+        line_mand.refresh_from_db()
+        line_opt.refresh_from_db()
+
+        self.assertTrue(line_mand.is_accepted,
+                        "Dòng bắt buộc phải luôn được chấp thuận dù khách không tick")
+        self.assertTrue(line_opt.is_accepted,
+                        "Dòng tự chọn được khách tick phải được chấp thuận")
+
+    def test_inspection_to_quotation_create_view_e2e(self):
+        """Luồng E2E: KTV xác nhận lỗi & đề xuất -> mở màn hình lập báo giá -> gửi báo giá đúng quy cách."""
+        from django.urls import reverse
+        from workshop.services import assign_task
+
+        insp_task = self.order.tasks.filter(kind=WorkTask.KIND_INSPECTION).first()
+        assign_task(actor=self.manager, task_id=insp_task.pk, technician_id=self.technician.pk)
+
+        self.client.force_login(self.technician)
+
+        # 1. GET màn hình kiểm tra
+        resp_get_insp = self.client.get(reverse("workshop:inspection_save", kwargs={"pk": insp_task.pk}))
+        self.assertEqual(resp_get_insp.status_code, 200)
+
+        # 2. POST lưu kết quả kiểm tra kèm 1 đề xuất bắt buộc (labor_item)
+        resp_post_insp = self.client.post(
+            reverse("workshop:inspection_save", kwargs={"pk": insp_task.pk}),
+            {
+                "symptoms": "Xe kêu gầm",
+                "findings": "Lỗi cần xử lý ngay",
+                "recommendations": "Thay mới",
+                "proposed_catalog_ids": [str(self.labor_item.pk)],
+                f"quantity_{self.labor_item.pk}": "2",
+                f"mandatory_{self.labor_item.pk}": "1",
+                f"note_{self.labor_item.pk}": "Hỏng nặng",
+            },
+        )
+        self.assertEqual(resp_post_insp.status_code, 302)
+
+        # 3. GET màn hình lập báo giá (kiểm tra render không lỗi và có proposed_dict)
+        resp_get_quote = self.client.get(reverse("quotations:quotation_create", kwargs={"order_id": self.order.pk}))
+        self.assertEqual(resp_get_quote.status_code, 200)
+        self.assertIn(self.labor_item.pk, resp_get_quote.context["proposed_dict"])
+        self.assertTrue(resp_get_quote.context["proposed_dict"][self.labor_item.pk]["is_mandatory"])
+
+        # 4. POST lập & gửi báo giá: labor_item bắt buộc, part_item (không có trong đề xuất) tự chọn
+        resp_post_quote = self.client.post(
+            reverse("quotations:quotation_create", kwargs={"order_id": self.order.pk}),
+            {
+                "kind": Quotation.KIND_BASE,
+                "submit_mode": "send_now",
+                "selected_catalog_ids": [str(self.labor_item.pk), str(self.part_item.pk)],
+                f"quantity_{self.labor_item.pk}": "2",
+                f"mandatory_{self.labor_item.pk}": "1",
+                f"quantity_{self.part_item.pk}": "1",
+                # part_item không gửi mandatory_ -> phải là False (tự chọn)
+            },
+        )
+        self.assertEqual(resp_post_quote.status_code, 302)
+
+        quote = self.order.quotations.first()
+        self.assertIsNotNone(quote)
+        self.assertEqual(quote.status, Quotation.STATUS_PENDING)
+        line_labor = quote.lines.get(catalog_item=self.labor_item)
+        line_part = quote.lines.get(catalog_item=self.part_item)
+        self.assertTrue(line_labor.is_mandatory)
+        self.assertEqual(line_labor.quantity, 2)
+        self.assertFalse(line_part.is_mandatory)
+        self.assertEqual(line_part.quantity, 1)
+

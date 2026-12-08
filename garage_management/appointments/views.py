@@ -18,6 +18,7 @@ from .services import (
     book_appointment,
     cancel_appointment,
     confirm_appointment,
+    ensure_upcoming_slots,
     mark_no_show,
 )
 
@@ -73,6 +74,8 @@ def appointment_book_view(request):
 
     if not selected_vehicle:
         return render(request, "appointments/select_vehicle.html", {"vehicles": vehicles})
+
+    ensure_upcoming_slots(days=7, default_capacity=3)
 
     form = BookAppointmentForm(selected_vehicle, request.POST or None)
     if request.method == "POST" and form.is_valid():

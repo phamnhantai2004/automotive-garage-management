@@ -317,3 +317,252 @@ class WorkshopTests(TestCase):
             self.assertEqual(t.current_assignment.technician, self.tech2)
         self.assertIn(self.tech2, order.current_technicians)
 
+    def test_save_inspection_result_with_proposed_items(self):
+        """US-11: Lưu kết quả kiểm tra kèm đề xuất dịch vụ bắt buộc và tự chọn."""
+        from catalog.models import CatalogItem
+        order = receive_vehicle(
+            actor=self.manager,
+            vehicle_id=self.vehicle.pk,
+            received_odometer=55000,
+            initial_condition="Phanh yếu",
+            request_text="Kiểm tra hệ thống phanh",
+        )
+        task = order.tasks.filter(kind=WorkTask.KIND_INSPECTION).first()
+        assign_task(actor=self.manager, task_id=task.pk, technician_id=self.tech1.pk)
+
+        # Tạo catalog items để đề xuất
+        part_brake = CatalogItem.objects.create(
+            code="PRT-BRAKE-PAD",
+            name="Má phanh trước",
+            kind=CatalogItem.KIND_PART,
+            unit="Bộ",
+            reference_price=Decimal("350000"),
+            is_active=True,
+        )
+        svc_brake = CatalogItem.objects.create(
+            code="SRV-BRAKE",
+            name="Công thay má phanh",
+            kind=CatalogItem.KIND_SERVICE,
+            unit="Lần",
+            reference_price=Decimal("80000"),
+            is_active=True,
+        )
+
+        proposed_items = [
+            {
+                "item_id": part_brake.pk,
+                "code": part_brake.code,
+                "name": part_brake.name,
+                "kind": part_brake.kind,
+                "unit": part_brake.unit,
+                "reference_price": str(part_brake.reference_price),
+                "quantity": 1,
+                "is_mandatory": True,   # Lỗi bắt buộc sửa
+                "note": "Mòn rách, cần thay ngay",
+            },
+            {
+                "item_id": svc_brake.pk,
+                "code": svc_brake.code,
+                "name": svc_brake.name,
+                "kind": svc_brake.kind,
+                "unit": svc_brake.unit,
+                "reference_price": str(svc_brake.reference_price),
+                "quantity": 1,
+                "is_mandatory": False,  # Dịch vụ đi kèm – tự chọn
+                "note": "",
+            },
+        ]
+
+        saved_task = save_inspection_result(
+            actor=self.tech1,
+            task_id=task.pk,
+            symptoms="Bàn đạp phanh cứng, xe dừng chậm",
+            findings="Má phanh trước mòn 90%, dầu phanh thấp",
+            recommendations="Thay má phanh trước, bơm dầu phanh",
+            proposed_items=proposed_items,
+        )
+
+        # Kiểm tra lưu đúng proposed_items trên InspectionResult
+        insp_result = saved_task.inspection_result
+        self.assertIsNotNone(insp_result.proposed_items)
+        self.assertEqual(len(insp_result.proposed_items), 2)
+
+        mandatory_items = [p for p in insp_result.proposed_items if p["is_mandatory"]]
+        optional_items  = [p for p in insp_result.proposed_items if not p["is_mandatory"]]
+        self.assertEqual(len(mandatory_items), 1)
+        self.assertEqual(len(optional_items), 1)
+        self.assertEqual(mandatory_items[0]["item_id"], part_brake.pk)
+        self.assertEqual(optional_items[0]["item_id"], svc_brake.pk)
+
+    def test_save_inspection_result_no_proposed_items(self):
+        """Lưu kết quả kiểm tra không có đề xuất – proposed_items là list rỗng."""
+        order = receive_vehicle(
+            actor=self.manager,
+            vehicle_id=self.vehicle.pk,
+            received_odometer=60000,
+            initial_condition="Bình thường",
+            request_text="Bảo dưỡng định kỳ",
+        )
+        task = order.tasks.filter(kind=WorkTask.KIND_INSPECTION).first()
+        assign_task(actor=self.manager, task_id=task.pk, technician_id=self.tech1.pk)
+
+        saved_task = save_inspection_result(
+            actor=self.tech1,
+            task_id=task.pk,
+            symptoms="Xe chạy bình thường",
+            findings="Các bộ phận trong giới hạn tiêu chuẩn",
+            recommendations="Thay nhớt theo lịch",
+        )
+
+        self.assertIsNotNone(saved_task)
+        # proposed_items mặc định là list rỗng khi không truyền
+        self.assertEqual(saved_task.inspection_result.proposed_items, [])
+
+    def test_ai_recommender_rule_based_fallback_and_endpoint(self):
+        """Phương án C: Không có GEMINI_API_KEY -> tự động fallback về bộ luật nội bộ & endpoint hoạt động đúng."""
+        import json
+        from django.test import override_settings
+        from django.urls import reverse
+        from catalog.models import CatalogItem
+
+        CatalogItem.objects.create(
+            code="SVC-BRAKE", kind=CatalogItem.KIND_SERVICE,
+            name="Bảo dưỡng & vệ sinh phanh 4 bánh", unit="Gói", reference_price=350000, is_mandatory=True,
+        )
+        CatalogItem.objects.create(
+            code="PRT-PAD-FRONT", kind=CatalogItem.KIND_PART,
+            name="Bộ má phanh trước Ceramic", unit="Bộ", reference_price=750000, is_mandatory=True,
+        )
+        order = receive_vehicle(
+            actor=self.manager,
+            vehicle_id=self.vehicle.pk,
+            received_odometer=45000,
+            initial_condition="Phanh kêu",
+            request_text="Kiểm tra phanh",
+        )
+        task = order.tasks.filter(kind=WorkTask.KIND_INSPECTION).first()
+
+        with override_settings(GEMINI_API_KEY=""):
+            self.client.force_login(self.tech1)
+            resp = self.client.post(
+                reverse("workshop:inspection_suggest_items", args=[task.pk]),
+                data=json.dumps({
+                    "symptoms": "Đạp phanh kêu rít",
+                    "findings": "Má phanh trước mòn sát giới hạn",
+                    "recommendations": "Vệ sinh phanh và thay má phanh trước",
+                }),
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 200)
+            payload = resp.json()
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["source"], "rule_based")
+            codes = {s["code"] for s in payload["suggestions"]}
+            self.assertIn("SVC-BRAKE", codes)
+            self.assertIn("PRT-PAD-FRONT", codes)
+
+    def test_ai_recommender_gemini_success_and_error_fallback(self):
+        """Phương án C: Mock Gemini API thành công và mock lỗi mạng -> fallback an toàn."""
+        import io
+        import json
+        import urllib.error
+        from unittest.mock import patch
+        from django.test import override_settings
+        from catalog.models import CatalogItem
+        from workshop.ai_recommender import suggest_items_from_inspection
+
+        CatalogItem.objects.create(
+            code="SVC-SPARK", kind=CatalogItem.KIND_SERVICE,
+            name="Công thay bugi đánh lửa", unit="Lần", reference_price=100000, is_mandatory=True,
+        )
+        CatalogItem.objects.create(
+            code="PRT-SPARK-IRIDIUM", kind=CatalogItem.KIND_PART,
+            name="Bugi Iridium cao cấp", unit="Cái", reference_price=180000, is_mandatory=True,
+        )
+
+        mock_ai_body = json.dumps({
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": json.dumps({
+                            "summary": "Động cơ bỏ máy do bugi yếu.",
+                            "suggestions": [
+                                {"code": "SVC-SPARK", "quantity": 1, "is_mandatory": True, "reason": "Thay bộ bugi"},
+                                {"code": "PRT-SPARK-IRIDIUM", "quantity": 4, "is_mandatory": True, "reason": "4 bugi đánh lửa mới"},
+                                {"code": "INVALID-CODE", "quantity": 1, "is_mandatory": False, "reason": "Mã ảo phải bị lọc"},
+                            ],
+                        })
+                    }]
+                }
+            }]
+        }).encode("utf-8")
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        with override_settings(GEMINI_API_KEY="fake-test-key", GEMINI_MODEL="gemini-2.5-flash"):
+            with patch("urllib.request.urlopen", return_value=_FakeResp(mock_ai_body)):
+                res = suggest_items_from_inspection(
+                    symptoms="Xe rung giật",
+                    findings="Bugi đánh lửa yếu",
+                    recommendations="Thay bugi",
+                )
+            self.assertEqual(res["source"], "gemini")
+            self.assertEqual({s["code"] for s in res["suggestions"]}, {"SVC-SPARK", "PRT-SPARK-IRIDIUM"})
+            bugi_item = next(s for s in res["suggestions"] if s["code"] == "PRT-SPARK-IRIDIUM")
+            self.assertEqual(bugi_item["quantity"], 4)
+
+            # Khi API lỗi mạng -> tự động fallback về rule_based
+            with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+                res_fb = suggest_items_from_inspection(
+                    symptoms="Xe rung giật",
+                    findings="Bugi đánh lửa yếu",
+                    recommendations="Thay bugi",
+                )
+            self.assertEqual(res_fb["source"], "rule_based")
+            self.assertIn("SVC-SPARK", {s["code"] for s in res_fb["suggestions"]})
+
+    def test_bulk_complete_tasks_for_technician(self):
+        """KTV tích chọn nhiều công việc REPAIR và hoàn thành cùng lúc -> chuyển phiếu sang AWAITING_CHECK."""
+        from django.urls import reverse
+
+        order = receive_vehicle(
+            actor=self.manager,
+            vehicle_id=self.vehicle.pk,
+            received_odometer=50000,
+            initial_condition="Bình thường",
+            request_text="Bảo dưỡng tổng quát",
+        )
+        t1 = WorkTask.objects.create(
+            order=order, kind=WorkTask.KIND_REPAIR,
+            description="Thay nhớt động cơ", status=WorkTask.STATUS_TODO,
+        )
+        t2 = WorkTask.objects.create(
+            order=order, kind=WorkTask.KIND_REPAIR,
+            description="Vệ sinh phanh 4 bánh", status=WorkTask.STATUS_IN_PROGRESS,
+        )
+        assign_task(actor=self.manager, task_id=t1.pk, technician_id=self.tech1.pk)
+        assign_task(actor=self.manager, task_id=t2.pk, technician_id=self.tech1.pk)
+
+        self.client.force_login(self.tech1)
+        resp = self.client.post(
+            reverse("workshop:task_bulk_complete"),
+            {
+                "task_ids": [t1.pk, t2.pk],
+                "result": "Đã hoàn thành cả 2 hạng mục",
+                "next": reverse("workshop:task_list") + "?tab=done",
+            },
+        )
+        self.assertRedirects(resp, reverse("workshop:task_list") + "?tab=done")
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(t1.status, WorkTask.STATUS_DONE)
+        self.assertEqual(t2.status, WorkTask.STATUS_DONE)
+        self.assertEqual(t1.result, "Đã hoàn thành cả 2 hạng mục")
+        self.assertEqual(order.status, RepairOrder.STATUS_AWAITING_CHECK)
+
+

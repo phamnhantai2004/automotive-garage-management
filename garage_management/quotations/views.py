@@ -52,6 +52,13 @@ def quotation_create_view(request, order_id):
         .first()
     )
     inspection_result = getattr(inspection_task, "inspection_result", None) if inspection_task else None
+    proposed_dict = {}
+    if inspection_result and getattr(inspection_result, "proposed_items", None):
+        for p in inspection_result.proposed_items:
+            try:
+                proposed_dict[int(p["item_id"])] = p
+            except (KeyError, ValueError, TypeError):
+                pass
 
     if request.method == "POST" and form.is_valid():
         kind = form.cleaned_data["kind"]
@@ -61,9 +68,12 @@ def quotation_create_view(request, order_id):
         items_data = []
         for cid in selected_ids:
             qty = request.POST.get(f"quantity_{cid}", 1)
+            # Trạng thái bắt buộc: nếu checkbox mandatory_{cid} được check -> True, ngược lại -> False
+            is_mandatory = (request.POST.get(f"mandatory_{cid}") == "1")
             items_data.append({
                 "catalog_item_id": cid,
                 "quantity": int(qty) if str(qty).isdigit() and int(qty) > 0 else 1,
+                "is_mandatory": is_mandatory,
             })
 
         try:
@@ -93,6 +103,7 @@ def quotation_create_view(request, order_id):
         "order": order,
         "catalog_items": catalog_items,
         "inspection_result": inspection_result,
+        "proposed_dict": proposed_dict,
     })
 
 
@@ -248,4 +259,31 @@ def quotation_decide_view(request, pk):
         except BusinessError as e:
             messages.error(request, e.message)
     return redirect("quotations:quotation_detail", pk=pk)
+
+
+@login_required
+def quotation_print_view(request, pk):
+    """In / Xuất PDF Báo giá sửa chữa & bảo dưỡng."""
+    quote = get_object_or_404(
+        Quotation.objects.select_related("order__customer", "order__vehicle", "created_by", "decided_by"),
+        pk=pk,
+    )
+    if request.user.role == "customer":
+        if not hasattr(request.user, "customer_profile") or quote.order.customer_id != request.user.customer_profile.id:
+            messages.error(request, "Bạn không có quyền xem báo giá này.")
+            return redirect("core:home")
+
+    inspection_task = (
+        quote.order.tasks.filter(kind="INSPECTION")
+        .select_related("inspection_result")
+        .first()
+    )
+    inspection_result = getattr(inspection_task, "inspection_result", None) if inspection_task else None
+
+    return render(request, "quotations/quotation_print.html", {
+        "quote": quote,
+        "lines": quote.lines.all(),
+        "inspection_result": inspection_result,
+    })
+
 
